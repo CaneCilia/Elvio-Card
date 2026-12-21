@@ -1,0 +1,38 @@
+[
+  {
+    "category": "Credentials",
+    "title": "Personal email",
+    "subtitle": "Mail ? d???@example.com",
+    "detail": "Demo account ? Password hidden"
+  },
+  {
+    "category": "Payments",
+    "title": "Everyday card",
+    "subtitle": "Visa ? ???? 0426",
+    "detail": "Sample Bank ? Expires 08/29"
+  },
+  {
+    "category": "Identity",
+    "title": "Employee ID",
+    "subtitle": "Studio North ? ???? 0812",
+    "detail": "Sample staff pass ? Valid through June 2028"
+  },
+  {
+    "category": "Tickets",
+    "title": "Bengaluru to Mysuru",
+    "subtitle": "Train ? 18 January 2027",
+    "detail": "Departure 08:15 ? Coach C2 ? Seat 14"
+  },
+  {
+    "category": "Documents",
+    "title": "Travel insurance",
+    "subtitle": "PDF ? 4 pages",
+    "detail": "Example policy ? Valid through March 2027"
+  },
+  {
+    "category": "Tickets",
+    "title": "Evening concert",
+    "subtitle": "Music ? 25 February 2027",
+    "detail": "Garden Hall ? Doors 18:30 ? Row B"
+  }
+]
