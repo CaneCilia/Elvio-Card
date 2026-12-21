@@ -1,3 +1,4 @@
+using Wallet.Application.Services;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Wallet.Security.Cryptography;
@@ -62,3 +63,25 @@ foreach (var path in guide.Paths)
     if (guide.Current != null || guide.Index != 0) throw new Exception("Guide did not reset");
 }
 Console.WriteLine("PASS onboarding navigation");
+
+static void Expect(string sample, string repeat, string expected)
+{
+    if (PasswordPolicy.Check(sample, repeat).Status != expected)
+        throw new Exception($"Password check failed for {expected}");
+}
+const string demo = "A sample phrase";
+Expect(demo, demo, "match");
+Expect(demo[..14], demo[..14], "short");
+Expect(demo, demo.ToLowerInvariant(), "mismatch");
+Expect(demo, demo + " ", "mismatch");
+Expect(demo, "", "confirm");
+Expect("PASSWORDPASSWORD", "PASSWORDPASSWORD", "common");
+Expect(new string('a', 15), "", "common");
+Expect(demo + "e\u0301", demo + "\u00e9", "match");
+Expect(demo + "\ud800", "", "invalid");
+Expect(demo, "\udfff", "invalid");
+Expect(demo[..13] + "\U0001F512", "", "short");
+var boundary = demo + "x" + string.Concat(Enumerable.Repeat("\U0001F512", 252));
+Expect(boundary, boundary, "match");
+Expect(boundary + "x", "", "long");
+Console.WriteLine("PASS password policy");

@@ -19,6 +19,13 @@
                     <TextBlock x:Name="Heading" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold"
                                AutomationProperties.LiveSetting="Polite" />
                     <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="17" Foreground="#C4D0D7" />
+                    <StackPanel x:Name="PasswordForm" Visibility="Collapsed" Spacing="10">
+                        <PasswordBox x:Name="Master" Header="Sample master password" PasswordRevealMode="Hidden" />
+                        <PasswordBox x:Name="Confirmation" Header="Confirm sample password" PasswordRevealMode="Hidden" />
+                        <CheckBox x:Name="Reveal" Content="Show passwords" Click="ToggleReveal" />
+                        <TextBlock x:Name="Strength" Foreground="#87E6CC" TextWrapping="Wrap" />
+                        <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
                     <Button x:Name="Advance" Background="#87E6CC" Foreground="#101D25"
                             Padding="20,12" CornerRadius="20" Click="NextStep" />
                     <Button Content="Back" Click="PreviousStep" />
