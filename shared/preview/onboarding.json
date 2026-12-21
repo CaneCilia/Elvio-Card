@@ -1,0 +1,28 @@
+[
+  {
+    "title": "Create a vault",
+    "steps": [
+      {
+        "heading": "Choose a master password",
+        "body": "Your master password will unlock the vault on this device. Plan a unique passphrase of at least 15 characters. This guide never asks you to enter it."
+      },
+      {
+        "heading": "Prepare for recovery",
+        "body": "Keep the recovery key separate from your encrypted backup. You will need both if you lose access to this device. This preview has not created a vault or a recovery key."
+      }
+    ]
+  },
+  {
+    "title": "Restore a vault",
+    "steps": [
+      {
+        "heading": "Find your encrypted backup",
+        "body": "Locate a backup you exported from your wallet and the recovery key that goes with it. Keep the original file until you have checked the restored records."
+      },
+      {
+        "heading": "Check the restored vault",
+        "body": "A restore will verify the backup before opening a new local vault. This preview has not read a file or changed any records."
+      }
+    ]
+  }
+]
