@@ -1,1 +1,33 @@
-{}
+{
+  "hkdf": {
+    "ikm": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "salt": "EjRWeJq8Te-BIwAAAAAAAQ",
+    "info": "WyJXYWxsZXQvV0xUMS9wYXlsb2FkIiwicmVjb3JkIiwxLCIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDQiLCIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDUiLG51bGxd",
+    "prk": "LUDW4GwVwVr2f9Tohty4W88t-Ypax-slJVuklqGnPFM",
+    "okm": "GWTpXb4xSO0qR6ILBIf98uEkbms6NkivfuxtSWMZlyI"
+  },
+  "aad": "eyJjaHVua19jb3VudCI6bnVsbCwiY2h1bmtfaW5kZXgiOm51bGwsImVwb2NoIjoxLCJraW5kIjoicmVjb3JkIiwibm9uY2UiOiJCQVFFQkFRRUJBUUVCQVFFIiwib2JqZWN0X2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDA0IiwicGFyZW50X2lkcyI6W10sInJldmlzaW9uX2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDA1Iiwic3VpdGUiOiJXTFQxLUEyNTZHQ00tSEtERi1TSEEyNTYiLCJ2IjoxLCJ2YXVsdF9pZCI6IjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwMSJ9",
+  "plaintext": "eyJhcmNoaXZlZCI6ZmFsc2UsImF0dGFjaG1lbnRfcmVmcyI6W10sImZpZWxkcyI6eyJub3RlcyI6Im9uZVxudHdvXFx0aHJlZSIsInNlcnZpY2UiOiJFeGFtcGxlIn0sInBheWxvYWRfc2NoZW1hIjoxLCJyZWNvcmRfdHlwZSI6ImNyZWRlbnRpYWwiLCJ0aXRsZSI6IkRlbW8gXCJjYWbDqVwiIn0",
+  "envelope": {
+    "v": 1,
+    "suite": "WLT1-A256GCM-HKDF-SHA256",
+    "vault_id": "12345678-9abc-4def-8123-000000000001",
+    "epoch": 1,
+    "kind": "record",
+    "object_id": "12345678-9abc-4def-8123-000000000004",
+    "revision_id": "12345678-9abc-4def-8123-000000000005",
+    "parent_ids": [],
+    "chunk_index": null,
+    "chunk_count": null,
+    "nonce": "BAQEBAQEBAQEBAQE",
+    "ciphertext": "u1vrfQKm01Dwr2LiLzEqkeru2c4f4X34WBwgPt-H0VvKG9abqM6Gfs-YB20KKKE8MFGY-_DY5C4pxfH7zBNdYSnIsSncVxcEqhOYyaVGmp0tyqQ26iK8coMe2jGXJ7zLn-ng34IuaX0K5P4vHNFAwI9okkAgNY1fCbgeJUiMQaURVh2xjuzFOH3YPBJ975cqA6luhVeXltI2QePTvZqW6f1IMC6a7Vk",
+    "tag": "L6CsDG8GDwkqCOQVRlh08w"
+  },
+  "digest": "z-Al8qUMBSkQtqEb4WLMn35YmXfFd43z23kdJYTdkSE",
+  "signature": {
+    "device_id": "12345678-9abc-4def-8123-000000000006",
+    "input": "WyJXYWxsZXQvV0xUMS9yZXZpc2lvbiIsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwMSIsMSwiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDA2Iiwiei1BbDhxVU1CU2tRdHFFYjRXTE1uMzVZbVhmRmQ0M3oyM2tkSllUZGtTRSJd",
+    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZ4DF_HAnXixwYaDnh3uxdN6t65iHAn8_qDZUFYun9Qw8uow0vDXSDoH3MKwce9bWYalC-QxqnKVcUS-eSgASZg",
+    "p1363": "BaPe2DlF6KOroGuq--WeyxmHL8xN0QrMfUQ_K5pGB-RfO1M6HLt0AmdtNP5IgPFUQ3i_DbT4cS91T6JwjtT4bQ"
+  }
+}

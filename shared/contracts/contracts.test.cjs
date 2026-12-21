@@ -60,3 +60,17 @@ test('envelope structure only', () => {
     {kind:'chunk',chunk_index:0,chunk_count:21}])
     assert.equal(validate({...record,...patch}), false)
 })
+
+test('WLT1 fixtures conform to V1 and reject unsupported versions', () => {
+  const record = require('../crypto-test-vectors/record-encryption.json')
+  const {manifest, chunks} = require('../crypto-test-vectors/attachment-encryption.json')
+  const envelope = ajv.compile(require('./schemas/encrypted-envelope.schema.json'))
+  const credential = ajv.compile(require('./schemas/credential.schema.json'))
+  for (const item of [record, manifest, ...chunks]) {
+    assert.ok(envelope(item.envelope), ajv.errorsText(envelope.errors))
+    for (const v of [0, 2]) assert.equal(envelope({...item.envelope, v}), false)
+  }
+  const payload = JSON.parse(Buffer.from(record.plaintext, 'base64url'))
+  assert.ok(credential(payload))
+  assert.equal(credential({...payload, payload_schema: 2}), false)
+})

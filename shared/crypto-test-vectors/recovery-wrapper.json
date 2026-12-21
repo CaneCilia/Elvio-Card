@@ -1,1 +1,26 @@
-{}
+{
+  "hkdf": {
+    "ikm": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+    "salt": "EjRWeJq8Te-BIwAAAAAAAQ",
+    "info": "WyJXYWxsZXQvV0xUMS93cmFwL3JlY292ZXJ5IiwxLCIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDMiXQ",
+    "prk": "8cnt9H8YORMS45OuFiALx7xFHmnoVZBlRAqz7HwSEog",
+    "okm": "ApxWgtB350ffh8lauNO-XGcyHHuPLTK4KGiRjjWLys8"
+  },
+  "aad": "eyJlcG9jaCI6MSwia2RmIjp7ImFsZ29yaXRobSI6InJhdyJ9LCJub25jZSI6IkF3TURBd01EQXdNREF3TUQiLCJzdWl0ZSI6IldMVDEtQTI1NkdDTS1IS0RGLVNIQTI1NiIsInYiOjEsInZhdWx0X2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDAxIiwid3JhcHBlcl9pZCI6IjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwMyIsIndyYXBwZXJfdHlwZSI6InJlY292ZXJ5In0",
+  "plaintext": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "envelope": {
+    "v": 1,
+    "suite": "WLT1-A256GCM-HKDF-SHA256",
+    "vault_id": "12345678-9abc-4def-8123-000000000001",
+    "epoch": 1,
+    "wrapper_type": "recovery",
+    "wrapper_id": "12345678-9abc-4def-8123-000000000003",
+    "kdf": {
+      "algorithm": "raw"
+    },
+    "nonce": "AwMDAwMDAwMDAwMD",
+    "ciphertext": "6Q5yCeC6TId-O1YYmnGUJgT8y2diQ0Oc29Oyjr5jzIo",
+    "tag": "Hz9WekDqL1XuoPAHu9t6XA"
+  },
+  "digest": "803t-OF4s1B_H8gjP9VJkpm0Fj_Gfynm0isQxbaqX4k"
+}

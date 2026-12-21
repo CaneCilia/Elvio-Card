@@ -1,1 +1,14 @@
-{}
+{
+  "passphrase": "  Demo cafe\u0301 wallet \ud83d\udd12  ",
+  "normalized": "ICBEZW1vIGNhZsOpIHdhbGxldCDwn5SSICA",
+  "profile": {
+    "algorithm": "argon2id",
+    "version": 19,
+    "memory_kib": 65536,
+    "iterations": 3,
+    "lanes": 4,
+    "length": 32,
+    "salt": "ICEiIyQlJicoKSorLC0uLw"
+  },
+  "output": "x0Mdev-K20tnoJQvU1qV3vJtZx5vmNdUdFg7RCQEKmE"
+}

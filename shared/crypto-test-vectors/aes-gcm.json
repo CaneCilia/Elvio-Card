@@ -1,1 +1,7 @@
-{}
+{
+  "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "nonce": "AAAAAAAAAAAAAAAA",
+  "plaintext": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ciphertext": "zqdAPU1ga24HTsXTuvOdGA",
+  "tag": "0NHIp5mZa_AmW5i11Iq5GQ"
+}
