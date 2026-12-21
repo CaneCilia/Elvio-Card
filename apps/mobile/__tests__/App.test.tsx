@@ -9,6 +9,15 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaProvider: View, SafeAreaView: View };
 });
 
+beforeEach(() => {
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockReturnValue({ remove: jest.fn() });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 it('combines category and case-insensitive sample search', () => {
   expect(visibleRecords('Tickets', '')).toHaveLength(2);
   expect(visibleRecords('All', '  mysURU ')[0].category).toBe('Tickets');
@@ -23,17 +32,8 @@ it('opens details, clears filters and dismisses samples on background', async ()
     tree = Renderer.create(<App />);
   });
   const screen = () => JSON.stringify(tree.toJSON());
-  const press = async (label: string) => {
-    const button = tree.root.find(
-      node =>
-        typeof node.props.onPress === 'function' &&
-        node.props.accessibilityLabel?.startsWith(label),
-    );
-    await Renderer.act(() => {
-      button.props.onPress();
-    });
-  };
-  expect(screen()).toContain('Wallet preview');
+  const press = (label: string) => pressButton(tree, label);
+  expect(screen()).toContain('Welcome to Elvio');
   expect(screen()).not.toContain('Everyday card');
   await press('View samples');
   await press('Payments');
@@ -52,8 +52,46 @@ it('opens details, clears filters and dismisses samples on background', async ()
   await Renderer.act(() => {
     change('background');
   });
-  expect(screen()).toContain('Wallet preview');
+  expect(screen()).toContain('Welcome to Elvio');
   expect(screen()).not.toContain('Personal email');
   await Renderer.act(() => tree.unmount());
-  listener.mockRestore();
 });
+
+const pressButton = async (tree: Renderer.ReactTestRenderer, label: string) => {
+  const button = tree.root.find(
+    node =>
+      typeof node.props.onPress === 'function' &&
+      node.props.accessibilityLabel?.startsWith(label),
+  );
+  await Renderer.act(() => {
+    button.props.onPress();
+  });
+};
+
+it.each([
+  ['Create a vault', 'Choose a master password', 'Prepare for recovery'],
+  ['Restore a vault', 'Find your encrypted backup', 'Check the restored vault'],
+])(
+  'walks through %s without requesting secrets',
+  async (choice, first, last) => {
+    let tree!: Renderer.ReactTestRenderer;
+    await Renderer.act(() => {
+      tree = Renderer.create(<App />);
+    });
+    const press = (label: string) => pressButton(tree, label);
+    const screen = () => JSON.stringify(tree.toJSON());
+    await press(choice);
+    expect(screen()).toContain(first);
+    await press('Next');
+    expect(screen()).toContain(last);
+    await press('Back');
+    expect(screen()).toContain(first);
+    await press('Next');
+    await press('Return to welcome');
+    expect(screen()).toContain('Welcome to Elvio');
+    await press(choice);
+    await press('Back');
+    expect(screen()).toContain('Welcome to Elvio');
+    await Renderer.act(() => tree.unmount());
+  },
+);

@@ -1,3 +1,4 @@
+import guides from '../../../../shared/preview/onboarding.json';
 import React, { useEffect, useState } from 'react';
 import {
   AppState,
@@ -119,9 +120,32 @@ function Dashboard({ close }: { close: () => void }) {
 
 export default function App() {
   const [preview, show] = useState(false);
+  const [guide, setGuide] = useState<{ path: number; index: number } | null>(
+    null,
+  );
+  const path = guide && guides[guide.path];
+  const step = guide && path?.steps[guide.index];
+
+  const back = React.useCallback(() => {
+    setGuide(current =>
+      current && current.index > 0
+        ? { ...current, index: current.index - 1 }
+        : null,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!guide) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => listener.remove();
+  }, [guide, back]);
   useEffect(() => {
     const state = AppState.addEventListener('change', value => {
       if (value !== 'active') {
+        setGuide(null);
         show(false);
       }
     });
@@ -133,22 +157,78 @@ export default function App() {
       <SafeAreaView style={s.screen}>
         {preview ? (
           <Dashboard close={() => show(false)} />
+        ) : guide && path && step ? (
+          <ScrollView
+            key={step.heading}
+            contentContainerStyle={[s.body, s.intro]}
+          >
+            <Text style={s.label}>
+              {path.title} / {guide.index + 1} of {path.steps.length}
+            </Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole="header"
+              style={s.title}
+            >
+              {step.heading}
+            </Text>
+            <Text style={s.muted}>{step.body}</Text>
+            {guide.index + 1 < path.steps.length ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next"
+                style={[s.chip, s.active]}
+                onPress={() => setGuide({ ...guide, index: guide.index + 1 })}
+              >
+                <Text style={s.dark}>Next</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Return to welcome"
+                style={[s.chip, s.active]}
+                onPress={() => setGuide(null)}
+              >
+                <Text style={s.dark}>Return to welcome</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              style={s.chip}
+              onPress={back}
+            >
+              <Text style={s.light}>Back</Text>
+            </Pressable>
+          </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={[s.body, s.intro]}>
             <Text style={s.label}>ELVIO CARD</Text>
             <Text accessibilityRole="header" style={s.title}>
-              Wallet preview
+              Welcome to Elvio
             </Text>
             <Text style={s.muted}>
-              Explore sample records. Vault setup and storage are disabled.
+              Explore a setup guide or browse sample records. Vault storage is
+              disabled in this preview.
             </Text>
+            {guides.map((item, i) => (
+              <Pressable
+                key={item.title}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                onPress={() => setGuide({ path: i, index: 0 })}
+                style={[s.chip, i === 0 && s.active]}
+              >
+                <Text style={i === 0 ? s.dark : s.light}>{item.title}</Text>
+              </Pressable>
+            ))}
             <Pressable
-              style={[s.chip, s.active]}
+              style={s.chip}
               accessibilityRole="button"
               accessibilityLabel="View samples"
               onPress={() => show(true)}
             >
-              <Text style={s.dark}>View samples</Text>
+              <Text style={s.light}>View samples</Text>
             </Pressable>
           </ScrollView>
         )}
