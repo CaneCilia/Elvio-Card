@@ -10,17 +10,69 @@ public sealed partial class MainWindow : Window
 {
     private readonly WalletPreview preview = new();
 
+    private readonly OnboardingGuide guide = new();
+
     public MainWindow()
     {
         InitializeComponent();
+        Create.Content = guide.Paths[0].Title;
+        Restore.Content = guide.Paths[1].Title;
+        Welcome.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape || guide.Path is null) return;
+            guide.Reset();
+            RenderGuide();
+            e.Handled = true;
+        };
         Category.ItemsSource = preview.Categories;
         Category.SelectedIndex = 0;
         Dashboard.KeyDown += OnKeyDown;
         Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                guide.Reset();
+                RenderGuide(false);
                 HidePreview();
+            }
         };
+    }
+
+    private void StartGuide(object sender, RoutedEventArgs args)
+    {
+        guide.Start(guide.Paths[ReferenceEquals(sender, Create) ? 0 : 1]);
+        RenderGuide();
+    }
+
+    private void NextStep(object sender, RoutedEventArgs args)
+    {
+        guide.Next();
+        RenderGuide();
+    }
+
+    private void PreviousStep(object sender, RoutedEventArgs args)
+    {
+        guide.Back();
+        RenderGuide();
+    }
+
+    private void RenderGuide(bool focus = true)
+    {
+        Welcome.ChangeView(null, 0, null);
+        if (guide.Path is null || guide.Current is null)
+        {
+            Guide.Visibility = Visibility.Collapsed;
+            Choices.Visibility = Visibility.Visible;
+            if (focus) Create.Focus(FocusState.Programmatic);
+            return;
+        }
+        Choices.Visibility = Visibility.Collapsed;
+        Guide.Visibility = Visibility.Visible;
+        ProgressLabel.Text = $"{guide.Path.Title}  /  {guide.Index + 1} of {guide.Path.Steps.Length}";
+        Heading.Text = guide.Current.Heading;
+        BodyText.Text = guide.Current.Body;
+        Advance.Content = guide.HasNext ? "Next" : "Return to welcome";
+        Advance.Focus(FocusState.Programmatic);
     }
 
     private void ShowPreview(object sender, RoutedEventArgs args)
