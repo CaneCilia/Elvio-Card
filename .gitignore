@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+WalletData/
+*.db
+*.db-*
+*.wallet
+*.enc
+node_modules/
+.vs/
+bin/
+obj/
+build/
+.gradle/
+Pods/
