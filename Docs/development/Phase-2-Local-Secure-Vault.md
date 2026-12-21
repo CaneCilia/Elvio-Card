@@ -1,6 +1,6 @@
 # Phase 2 - Local secure vault
 
-**Status** - Onboarding preview implemented for Windows (WinUI 3) and React Native (Android and iOS).
+**Status** - Password validation preview implemented for Windows (WinUI 3) and React Native (Android and iOS).
 
 Build an offline vault that users can create, unlock, lock and recover without a cloud account. Use synthetic data until independent security review is complete. Defer platform installation, signing profiles and environment configuration.
 
@@ -12,8 +12,8 @@ Build an offline vault that users can create, unlock, lock and recover without a
 
 ## Implementation checklist
 
-- [x] Build welcome and onboarding screens for creating or restoring a vault. Both paths are guides only. Password entry, file selection and storage remain disabled.
-- [ ] Add master password creation and confirmation. Preserve whitespace and follow the WLT1 Unicode rules.
+- [x] Build welcome and onboarding screens for creating or restoring a vault. File selection and storage remain disabled.
+- [x] Add master password entry and confirmation for the preview. Preserve whitespace and follow the WLT1 Unicode rules.
 - [ ] Derive the password wrapping key with Argon2id and HKDF.
 - [ ] Generate an independent random vault root key. Wrap it and encrypt records using the WLT1 AES-256-GCM profile.
 - [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
@@ -26,3 +26,10 @@ Build an offline vault that users can create, unlock, lock and recover without a
 Follow sections 13 and 14 of the [security architecture](../architecture/Project-Wallet-Security-Architecture-Specification.md). This note uses its P2 numbering. The [original roadmap](../Welcome-261221.md) calls the local vault Phase 3.
 
 Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, the local portions of RC-01 through RC-03, and DEP-01. Mark untested platforms as pending. Cloud synchronization is outside this phase.
+
+
+## Password preview
+
+The master password branch builds on the onboarding branch from PR #2. Use invented examples only. Both clients normalize to NFC, count Unicode code points, enforce the 1,024-byte UTF-8 limit and compare without trimming. The shared sample denylist is deliberately small. Length feedback does not measure resistance to guessing.
+
+Leaving the step clears the controls. React Native handles sample text in JavaScript and neither managed runtime guarantees memory erasure. Before enabling real credentials, review native secret handling, replace the sample denylist, test lifecycle behavior on devices and connect the approved key derivation and vault creation flow.
