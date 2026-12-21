@@ -1,1 +1,132 @@
-{}
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "suite",
+    "vault_id",
+    "epoch",
+    "kind",
+    "object_id",
+    "revision_id",
+    "parent_ids",
+    "chunk_index",
+    "chunk_count",
+    "nonce",
+    "ciphertext",
+    "tag"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "suite": {
+      "const": "WLT1-A256GCM-HKDF-SHA256"
+    },
+    "vault_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "kind": {
+      "enum": [
+        "record",
+        "tombstone",
+        "manifest",
+        "chunk"
+      ]
+    },
+    "object_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+    },
+    "revision_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+    },
+    "parent_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 36,
+        "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+      },
+      "minItems": 0,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "chunk_index": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "chunk_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16,
+      "pattern": "^[A-Za-z0-9_-]{16}$"
+    },
+    "ciphertext": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 1398102,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 22,
+      "pattern": "^[A-Za-z0-9_-]{21}[AQgw]$"
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "chunk"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "chunk_index": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19
+      },
+      "chunk_count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "chunk_index": {
+        "type": "null"
+      },
+      "chunk_count": {
+        "type": "null"
+      }
+    }
+  }
+}

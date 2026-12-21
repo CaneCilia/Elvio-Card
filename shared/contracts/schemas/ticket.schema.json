@@ -1,1 +1,154 @@
-{}
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payload_schema",
+    "record_type",
+    "title",
+    "archived",
+    "fields",
+    "attachment_refs"
+  ],
+  "properties": {
+    "payload_schema": {
+      "const": 1
+    },
+    "record_type": {
+      "const": "ticket"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "format": "date-time"
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category",
+        "issuer"
+      ],
+      "properties": {
+        "category": {
+          "enum": [
+            "flight",
+            "train",
+            "bus",
+            "hotel",
+            "movie",
+            "concert",
+            "event",
+            "membership",
+            "coupon",
+            "other"
+          ]
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "booking_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "event_start": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "format": "date-time"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "venue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "seat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "barcode_format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "barcode_value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "extracted_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 131072
+        }
+      }
+    },
+    "attachment_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attachment_id",
+          "revision_id"
+        ],
+        "properties": {
+          "attachment_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+          },
+          "revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 36,
+            "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 16,
+      "uniqueItems": true
+    }
+  }
+}
