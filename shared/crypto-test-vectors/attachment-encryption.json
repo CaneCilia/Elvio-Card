@@ -1,1 +1,85 @@
-{}
+{
+  "chunks": [
+    {
+      "hkdf": {
+        "ikm": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "salt": "EjRWeJq8Te-BIwAAAAAAAQ",
+        "info": "WyJXYWxsZXQvV0xUMS9wYXlsb2FkIiwiY2h1bmsiLDEsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwNyIsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwOCIsMF0",
+        "prk": "LUDW4GwVwVr2f9Tohty4W88t-Ypax-slJVuklqGnPFM",
+        "okm": "C8UveNn1UtUUlYaOuVueml0-qJT9N5pnDlSv4-HsT20"
+      },
+      "aad": "eyJjaHVua19jb3VudCI6MiwiY2h1bmtfaW5kZXgiOjAsImVwb2NoIjoxLCJraW5kIjoiY2h1bmsiLCJub25jZSI6IkJRVUZCUVVGQlFVRkJRVUYiLCJvYmplY3RfaWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDciLCJwYXJlbnRfaWRzIjpbXSwicmV2aXNpb25faWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDgiLCJzdWl0ZSI6IldMVDEtQTI1NkdDTS1IS0RGLVNIQTI1NiIsInYiOjEsInZhdWx0X2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDAxIn0",
+      "plaintext": "c3ludGhldGljIA",
+      "envelope": {
+        "v": 1,
+        "suite": "WLT1-A256GCM-HKDF-SHA256",
+        "vault_id": "12345678-9abc-4def-8123-000000000001",
+        "epoch": 1,
+        "kind": "chunk",
+        "object_id": "12345678-9abc-4def-8123-000000000007",
+        "revision_id": "12345678-9abc-4def-8123-000000000008",
+        "parent_ids": [],
+        "chunk_index": 0,
+        "chunk_count": 2,
+        "nonce": "BQUFBQUFBQUFBQUF",
+        "ciphertext": "eHXnUZal5uGCbQ",
+        "tag": "Wt42itfVzykSE-ZnGn8dzQ"
+      },
+      "digest": "UkaHKnOu-qqIe2U1Mk7H9M94TqbhaKxImUf9PpobXXY"
+    },
+    {
+      "hkdf": {
+        "ikm": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "salt": "EjRWeJq8Te-BIwAAAAAAAQ",
+        "info": "WyJXYWxsZXQvV0xUMS9wYXlsb2FkIiwiY2h1bmsiLDEsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwNyIsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwOCIsMV0",
+        "prk": "LUDW4GwVwVr2f9Tohty4W88t-Ypax-slJVuklqGnPFM",
+        "okm": "b7y0XWocf4SavzCylBUkbl6rPPfrhNMwQrQE9WeLSGY"
+      },
+      "aad": "eyJjaHVua19jb3VudCI6MiwiY2h1bmtfaW5kZXgiOjEsImVwb2NoIjoxLCJraW5kIjoiY2h1bmsiLCJub25jZSI6IkJnWUdCZ1lHQmdZR0JnWUciLCJvYmplY3RfaWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDciLCJwYXJlbnRfaWRzIjpbXSwicmV2aXNpb25faWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDgiLCJzdWl0ZSI6IldMVDEtQTI1NkdDTS1IS0RGLVNIQTI1NiIsInYiOjEsInZhdWx0X2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDAxIn0",
+      "plaintext": "YXR0YWNobWVudAo",
+      "envelope": {
+        "v": 1,
+        "suite": "WLT1-A256GCM-HKDF-SHA256",
+        "vault_id": "12345678-9abc-4def-8123-000000000001",
+        "epoch": 1,
+        "kind": "chunk",
+        "object_id": "12345678-9abc-4def-8123-000000000007",
+        "revision_id": "12345678-9abc-4def-8123-000000000008",
+        "parent_ids": [],
+        "chunk_index": 1,
+        "chunk_count": 2,
+        "nonce": "BgYGBgYGBgYGBgYG",
+        "ciphertext": "0PO4bBx6erg0cPA",
+        "tag": "U0ndUsfnxJt1jMg--xzsFA"
+      },
+      "digest": "Zjwco9Nu_Ymlx3ubQkaQ3auNV8FDLjxR96QwCSQdmOc"
+    }
+  ],
+  "manifest": {
+    "hkdf": {
+      "ikm": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "salt": "EjRWeJq8Te-BIwAAAAAAAQ",
+      "info": "WyJXYWxsZXQvV0xUMS9wYXlsb2FkIiwibWFuaWZlc3QiLDEsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwNyIsIjEyMzQ1Njc4LTlhYmMtNGRlZi04MTIzLTAwMDAwMDAwMDAwOCIsbnVsbF0",
+      "prk": "LUDW4GwVwVr2f9Tohty4W88t-Ypax-slJVuklqGnPFM",
+      "okm": "kzAksYvWt6E8bmIr6V_ZEhX_NlZJuutGnRVHEQhLHZ0"
+    },
+    "aad": "eyJjaHVua19jb3VudCI6bnVsbCwiY2h1bmtfaW5kZXgiOm51bGwsImVwb2NoIjoxLCJraW5kIjoibWFuaWZlc3QiLCJub25jZSI6IkJ3Y0hCd2NIQndjSEJ3Y0giLCJvYmplY3RfaWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDciLCJwYXJlbnRfaWRzIjpbXSwicmV2aXNpb25faWQiOiIxMjM0NTY3OC05YWJjLTRkZWYtODEyMy0wMDAwMDAwMDAwMDgiLCJzdWl0ZSI6IldMVDEtQTI1NkdDTS1IS0RGLVNIQTI1NiIsInYiOjEsInZhdWx0X2lkIjoiMTIzNDU2NzgtOWFiYy00ZGVmLTgxMjMtMDAwMDAwMDAwMDAxIn0",
+    "plaintext": "eyJieXRlX2xlbmd0aCI6MjEsImNodW5rX2NvdW50IjoyLCJmaWxlbmFtZSI6ImRlbW8uYmluIiwiaGFzaGVzIjpbIlVrYUhLbk91LXFxSWUyVTFNazdIOU05NFRxYmhhS3hJbVVmOVBwb2JYWFkiLCJaandjbzlOdV9ZbWx4M3ViUWthUTNhdU5WOEZETGp4Ujk2UXdDU1FkbU9jIl0sIm1pbWUiOiJhcHBsaWNhdGlvbi9vY3RldC1zdHJlYW0ifQ",
+    "envelope": {
+      "v": 1,
+      "suite": "WLT1-A256GCM-HKDF-SHA256",
+      "vault_id": "12345678-9abc-4def-8123-000000000001",
+      "epoch": 1,
+      "kind": "manifest",
+      "object_id": "12345678-9abc-4def-8123-000000000007",
+      "revision_id": "12345678-9abc-4def-8123-000000000008",
+      "parent_ids": [],
+      "chunk_index": null,
+      "chunk_count": null,
+      "nonce": "BwcHBwcHBwcHBwcH",
+      "ciphertext": "HCMKeQVUf-VWdKvwWbr-PSNnY6rargwe97yOqby7N4kNqxfo7LsHCJUlAyyvdZbKv5L2TNsc8uqssWkYYNPwcpBLAVzjp0QnsRBGvyP4t7wjX5uqMFGMslnN0jMOC8J1P9iO65F7vrzHJQw55_ccXOOyf0NZqvRPmO5TdfNxgTU463AzcKLA5ekGV2a3dY-AbCYx1gq1W2ggVsXCFYW3Dc8JVXgnDlAyZ42SfcePTZ_cnEvM0O6SWBPj5ioq9gDBKQ",
+      "tag": "7M5BG3kF0gv1np3sn10w9w"
+    },
+    "digest": "AfIqA9insCyh_YZCKGiUDwa6D5BXLmJJ37W5cd05uCQ"
+  }
+}

@@ -1,0 +1,65 @@
+<Window x:Class="Wallet.App.MainWindow" Title="Elvio Card"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="#101D25" RequestedTheme="Dark" Padding="24">
+        <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MaxWidth="420" Spacing="16">
+            <TextBlock Foreground="#87E6CC" Text="ELVIO CARD" CharacterSpacing="150" />
+            <TextBlock Text="Wallet preview" FontSize="34" FontWeight="SemiBold" />
+            <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
+                       Text="Explore sample records. Vault setup and storage are disabled." />
+            <Button x:Name="ShowButton" Background="#87E6CC" Foreground="#101D25"
+                    Padding="20,12" CornerRadius="20" Content="View samples" Click="ShowPreview" />
+        </StackPanel>
+        <Grid x:Name="Dashboard" Visibility="Collapsed" MaxWidth="800" RowSpacing="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="SAMPLE WALLET" Foreground="#87E6CC" CharacterSpacing="140" />
+                    <TextBlock Text="My wallet" FontSize="32" FontWeight="SemiBold" />
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Content="Close preview" Click="ClosePreview" />
+            </Grid>
+            <Grid Grid.Row="1" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="Search" PlaceholderText="Search samples"
+                         AutomationProperties.Name="Search samples" TextChanged="SearchChanged" />
+                <ComboBox Grid.Column="1" x:Name="Category" MinWidth="136"
+                          AutomationProperties.Name="Category" SelectionChanged="CategoryChanged" />
+            </Grid>
+            <TextBlock Grid.Row="2" x:Name="CountLabel" Foreground="#C4D0D7" />
+            <Grid Grid.Row="3">
+                <Button x:Name="Empty" Content="No matches. Clear search and filters"
+                        Click="ResetFilters" HorizontalAlignment="Center" VerticalAlignment="Top" />
+                <ScrollViewer x:Name="Results">
+                    <ItemsControl x:Name="Cards">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                          Background="#1C303B" Margin="0,0,0,12">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="4" Padding="6,10">
+                                            <TextBlock Text="{Binding Category}" Foreground="#87E6CC" />
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="20" />
+                                            <TextBlock Text="{Binding Subtitle}" Foreground="#C4D0D7" />
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

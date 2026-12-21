@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Wallet.Security/Wallet.Security.csproj" />
+    <ProjectReference Include="../../src/Wallet.Application/Wallet.Application.csproj" />
+    <None Include="../../../../shared/crypto-test-vectors/*.json" Link="vectors/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

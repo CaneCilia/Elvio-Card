@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Wallet.Domain/Wallet.Domain.csproj" />
+    <EmbeddedResource Include="../../../../shared/preview/records.json" LogicalName="Wallet.Preview.json" />
+  </ItemGroup>
+</Project>
