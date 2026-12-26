@@ -1,0 +1,150 @@
+import Foundation
+import CoreFoundation
+import CryptoKit
+
+// Local V1 records. Remote revisions also require signature and device authorization.
+enum RecordCodec {
+    typealias Object = [String: Any]
+    enum Failure: Error { case invalid, unsupportedPayload }
+
+    private static func binary(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    static func encode(_ record: Wlt1.RecordEnvelope) throws -> Data {
+        let obj: Object = [
+            "chunk_count": NSNull(), "chunk_index": NSNull(),
+            "ciphertext": binary(record.ciphertext), "epoch": record.epoch,
+            "kind": "record", "nonce": binary(record.nonce),
+            "object_id": record.object.uuidString.lowercased(),
+            "parent_ids": record.parents.map { $0.uuidString.lowercased() },
+            "revision_id": record.revision.uuidString.lowercased(),
+            "suite": "WLT1-A256GCM-HKDF-SHA256", "tag": binary(record.tag),
+            "v": 1, "vault_id": record.vault.uuidString.lowercased()
+        ]
+        return Data(try canonical(obj).utf8)
+    }
+
+    static func open(_ wire: Data, root: SymmetricKey, vault: UUID, epoch: Int64,
+                     object: UUID, revision: UUID) throws -> Data {
+        guard wire.count <= 1400000, let obj = try JSONSerialization.jsonObject(with: wire) as? Object,
+              let ids = obj["parent_ids"] as? [String], ids.count <= 2 else { throw Failure.invalid }
+        func bytes(_ name: String, _ limit: Int) throws -> Data {
+            guard let text = obj[name] as? String, text.utf8.count <= limit else { throw Failure.invalid }
+            var s = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            while s.utf8.count % 4 != 0 { s.append("=") }
+            guard let data = Data(base64Encoded: s) else { throw Failure.invalid }
+            return data
+        }
+        let parents = ids.compactMap { UUID(uuidString: $0) }
+        let record = try Wlt1.RecordEnvelope(vault: vault, epoch: epoch, object: object,
+            revision: revision, parents: parents, nonce: bytes("nonce", 16),
+            ciphertext: bytes("ciphertext", 1398102), tag: bytes("tag", 22))
+        guard try encode(record) == wire else { throw Failure.invalid }
+        return try record.open(root)
+    }
+
+    // Only the ASCII field names and integer values in the bundled V1 schemas are permitted.
+    private static func canonical(_ value: Any) throws -> String {
+        if let obj = value as? Object {
+            let fields = try obj.keys.sorted().map { key in
+                "\"" + key + "\":" + (try canonical(obj[key]!))
+            }
+            return "{" + fields.joined(separator: ",") + "}"
+        }
+        if let items = value as? [Any] {
+            return "[" + (try items.map(canonical)).joined(separator: ",") + "]"
+        }
+        if let s = value as? String {
+            let data = try JSONSerialization.data(withJSONObject: s,
+                options: [.fragmentsAllowed, .withoutEscapingSlashes])
+            return String(decoding: data, as: UTF8.self)
+        }
+        if value is NSNull { return "null" }
+        guard let n = value as? NSNumber else { throw Failure.invalid }
+        if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
+        guard n.doubleValue == Double(n.int64Value) else { throw Failure.invalid }
+        return String(n.int64Value)
+    }
+
+    static func validate(_ bytes: Data) throws {
+        guard let obj = try JSONSerialization.jsonObject(with: bytes) as? Object,
+              let version = obj["payload_schema"] as? NSNumber,
+              CFGetTypeID(version) != CFBooleanGetTypeID() else { throw Failure.invalid }
+        if (2...9007199254740991).contains(version.int64Value) &&
+            version.doubleValue == Double(version.int64Value) { throw Failure.unsupportedPayload }
+        guard let type = obj["record_type"] as? String,
+              ["credential", "payment_reference", "identity", "ticket", "document"].contains(type),
+              let url = Bundle.main.url(forResource: type.replacingOccurrences(of: "_", with: "-"),
+                  withExtension: "schema.json", subdirectory: "schemas"),
+              let schema = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? Object
+        else { throw Failure.invalid }
+        try check(obj, schema)
+        guard Data(try canonical(obj).utf8) == bytes else { throw Failure.invalid }
+    }
+
+    private static func check(_ value: Any, _ rule: Object) throws {
+        if let constant = rule["const"] {
+            guard try canonical(value) == canonical(constant) else { throw Failure.invalid }
+            return
+        }
+        if let choices = rule["enum"] as? [String] {
+            guard let s = value as? String, choices.contains(s) else { throw Failure.invalid }
+            return
+        }
+        func bounds(_ number: Int, _ min: String, _ max: String) throws {
+            guard let low = rule[min] as? Int, let high = rule[max] as? Int,
+                  number >= low, number <= high else { throw Failure.invalid }
+        }
+        switch rule["type"] as? String {
+        case "object":
+            guard let obj = value as? Object, let props = rule["properties"] as? Object,
+                  let required = rule["required"] as? [String],
+                  required.allSatisfy({ obj[$0] != nil }) else { throw Failure.invalid }
+            for (key, item) in obj {
+                guard let child = props[key] as? Object else { throw Failure.invalid }
+                try check(item, child)
+            }
+        case "array":
+            guard let items = value as? [Any], let child = rule["items"] as? Object else { throw Failure.invalid }
+            try bounds(items.count, "minItems", "maxItems")
+            var seen = Set<Data>()
+            for item in items {
+                try check(item, child)
+                guard seen.insert(Data(try canonical(item).utf8)).inserted else { throw Failure.invalid }
+            }
+        case "boolean":
+            guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw Failure.invalid }
+        case "integer":
+            guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue == Double(n.intValue) else { throw Failure.invalid }
+            try bounds(n.intValue, "minimum", "maximum")
+        case "string":
+            guard let s = value as? String else { throw Failure.invalid }
+            try bounds(s.unicodeScalars.count, "minLength", "maxLength")
+            if let pattern = rule["pattern"] as? String,
+               s.range(of: pattern, options: .regularExpression) == nil { throw Failure.invalid }
+            if let format = rule["format"] as? String { try checkFormat(s, format) }
+        default: throw Failure.invalid
+        }
+    }
+
+    private static func checkFormat(_ s: String, _ format: String) throws {
+        if format == "uri" {
+            guard URLComponents(string: s)?.scheme != nil,
+                  s.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { throw Failure.invalid }
+            return
+        }
+        let time = format == "date-time"
+            ? #"[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"# : ""
+        let pattern = #"^[0-9]{4}-[0-9]{2}-[0-9]{2}"# + time + #"\z"#
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.timeZone = TimeZone(secondsFromGMT: 0)
+        date.dateFormat = "yyyy-MM-dd"
+        date.isLenient = false
+        guard s.range(of: pattern, options: .regularExpression) != nil,
+              date.date(from: String(s.prefix(10))) != nil else { throw Failure.invalid }
+    }
+}

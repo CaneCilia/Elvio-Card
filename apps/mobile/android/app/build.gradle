@@ -74,6 +74,7 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 android {
     sourceSets.main.java.srcDir("../../native/wallet-security/android")
+    sourceSets.main.resources.srcDir("../../../../shared/contracts/schemas")
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
@@ -98,6 +99,8 @@ android {
 }
 
 dependencies {
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("com.google.code.gson:gson:2.13.2")
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

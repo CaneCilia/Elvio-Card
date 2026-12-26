@@ -15,6 +15,7 @@ if linkage != nil
 end
 
 target 'ElvioCard' do
+  pod 'WalletArgon2', :podspec => '../native/wallet-security/ios/WalletArgon2.podspec', :modular_headers => true
   config = use_native_modules!
 
   use_react_native!(

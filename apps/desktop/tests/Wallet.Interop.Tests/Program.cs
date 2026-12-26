@@ -125,3 +125,104 @@ foreach (var invalid in new[] {
     Reject(phrase, bad.RootElement);
 }
 Console.WriteLine("PASS WLT1 password wrapping key and profile validation");
+
+var fixture = new PasswordWrapper(envelope.GetProperty("vault_id").GetGuid(),
+    envelope.GetProperty("epoch").GetInt64(), envelope.GetProperty("wrapper_id").GetGuid(),
+    Bytes(profile, "salt"), Bytes(envelope, "nonce"), Bytes(envelope, "ciphertext"), Bytes(envelope, "tag"));
+if (!fixture.Unwrap(phrase).SequenceEqual(Bytes(wrapper.RootElement, "plaintext")))
+    throw new Exception("Wrong fixture root");
+var secret = PasswordWrapper.NewRoot();
+var first = PasswordWrapper.Wrap(secret, phrase, fixture.Vault, 1);
+var second = PasswordWrapper.Wrap(secret, phrase, fixture.Vault, 1);
+if (first.Wrapper == second.Wrapper || first.Salt.SequenceEqual(second.Salt) ||
+    first.Nonce.SequenceEqual(second.Nonce) || secret.SequenceEqual(PasswordWrapper.NewRoot()) ||
+    !first.Unwrap(phrase).SequenceEqual(secret) || !second.Unwrap(phrase).SequenceEqual(secret))
+    throw new Exception("Root wrapping or freshness failed");
+CryptographicOperations.ZeroMemory(secret);
+void RejectWrapper(PasswordWrapper value, string password)
+{
+    try { value.Unwrap(password); }
+    catch (AuthenticationTagMismatchException) { return; }
+    throw new Exception("Unauthenticated root accepted");
+}
+RejectWrapper(first, phrase + "x");
+RejectWrapper(first with { Epoch = 2 }, phrase);
+RejectWrapper(first with { Nonce = second.Nonce }, phrase);
+RejectWrapper(first with { Ciphertext = second.Ciphertext }, phrase);
+RejectWrapper(first with { Tag = second.Tag }, phrase);
+Console.WriteLine("PASS WLT1 password root wrapping, freshness and authentication");
+
+using var recordDoc = JsonDocument.Parse(File.ReadAllBytes(
+    Path.Combine(AppContext.BaseDirectory, "vectors", "record-encryption.json")));
+var vector = recordDoc.RootElement;
+var header = vector.GetProperty("envelope");
+var recordRoot = Bytes(vector.GetProperty("hkdf"), "ikm");
+var payload = Bytes(vector, "plaintext");
+var sampleRecord = new RecordEnvelope(header.GetProperty("vault_id").GetGuid(),
+    header.GetProperty("epoch").GetInt64(), header.GetProperty("object_id").GetGuid(),
+    header.GetProperty("revision_id").GetGuid(), [], Bytes(header, "nonce"),
+    Bytes(header, "ciphertext"), Bytes(header, "tag"));
+if (!sampleRecord.Open(recordRoot).SequenceEqual(payload)) throw new Exception("Record fixture failed");
+RecordEnvelope Edit() => RecordEnvelope.Seal(recordRoot, sampleRecord.Vault, 1, sampleRecord.ObjectId,
+    [sampleRecord.Revision], payload);
+var edit = Edit();
+var retry = Edit();
+if (edit.Revision == retry.Revision || edit.Nonce.SequenceEqual(retry.Nonce) ||
+    !edit.Open(recordRoot).SequenceEqual(payload)) throw new Exception("Record edit failed");
+void RejectRecord(RecordEnvelope value, byte[] key)
+{
+    try { value.Open(key); }
+    catch (AuthenticationTagMismatchException) { return; }
+    throw new Exception("Unauthenticated record accepted");
+}
+RejectRecord(edit, new byte[32]);
+RejectRecord(edit with { Parents = [] }, recordRoot);
+RejectRecord(edit with { ObjectId = Guid.NewGuid() }, recordRoot);
+RejectRecord(edit with { Ciphertext = retry.Ciphertext }, recordRoot);
+RejectRecord(edit with { Tag = retry.Tag }, recordRoot);
+try { (edit with { Parents = [fixture.Vault, fixture.Vault] }).Open(recordRoot);
+    throw new Exception("Duplicate parents accepted"); }
+catch (ArgumentException) { }
+Console.WriteLine("PASS WLT1 record fixture, edits and authentication");
+
+var identity = new RecordIdentity(sampleRecord.Vault, sampleRecord.Epoch, sampleRecord.ObjectId, sampleRecord.Revision);
+var wire = RecordCodec.Encode(sampleRecord);
+if (!RecordCodec.Open(wire, identity, recordRoot).SequenceEqual(payload) ||
+    !SHA256.HashData(wire).SequenceEqual(Bytes(vector, "digest")))
+    throw new Exception("Record serialization mismatch");
+static void Invalid(Action check)
+{
+    try { check(); }
+    catch (InvalidDataException) { return; }
+    throw new Exception("Accepted invalid record data");
+}
+foreach (var wrong in new[] { identity with { Vault = Guid.NewGuid() }, identity with { Epoch = 2 },
+    identity with { ObjectId = Guid.NewGuid() }, identity with { Revision = Guid.NewGuid() } })
+    Invalid(() => RecordCodec.Open(wire, wrong, recordRoot));
+var utf8 = System.Text.Encoding.UTF8;
+var json = utf8.GetString(wire);
+foreach (var bad in new[] { json + " ", json.Insert(1, "\"v\":1,"), json.Insert(1, "\"other\":0,"),
+    json.Replace("\"v\":1", "\"v\":2"), json.Replace("\"epoch\":1", "\"epoch\":1.0"),
+    json.Replace("record", "manifest"), json.Replace("null", "0"),
+    json.Replace("BAQEBAQEBAQEBAQE", "BAQEBAQEBAQEBAQE="),
+    json.Replace(identity.Vault.ToString(), identity.Vault.ToString().ToUpperInvariant()),
+    json.Replace("SHA256", "SHA512"), json.Replace("L6Cs", "L6+s") })
+    Invalid(() => RecordCodec.Open(utf8.GetBytes(bad), identity, recordRoot));
+var original = utf8.GetString(payload);
+void SealText(string text) => RecordEnvelope.Seal(recordRoot, identity.Vault, 1,
+    identity.ObjectId, [], utf8.GetBytes(text));
+foreach (var bad in new[] { original + "\n", original.Insert(1, "\"archived\":false,"),
+    original.Replace("café", @"caf\u00e9"), original.Replace("Demo", @"Demo\/"),
+    original.Replace("false,", "false, "), original.Replace("false", "0"),
+    original.Replace("\"notes\"", "\"pin\""), original.Replace("schema\":1", "schema\":1e0"),
+    original.Replace("\"archived\":false,\"attachment_refs\":[]", "\"attachment_refs\":[],\"archived\":false") })
+    Invalid(() => SealText(bad));
+try { SealText(original.Replace("schema\":1", "schema\":2")); throw new Exception("Accepted V2"); }
+catch (NotSupportedException) { }
+foreach (var (kind, fields) in new[] {
+    ("payment_reference", """{"expiry_month":12,"expiry_year":2030,"issuer":"Demo","last4":"0123"}"""),
+    ("document", """{"category":"Demo"}"""),
+    ("identity", """{"document_type":"ID","holder":"Demo","issuer":"Demo"}"""),
+    ("ticket", """{"category":"flight","event_start":"2030-01-01T12:00:00Z","issuer":"Demo"}""") })
+    SealText($$"""{"archived":false,"attachment_refs":[],"fields":{{fields}},"payload_schema":1,"record_type":"{{kind}}","title":"🔒"}""");
+Console.WriteLine("PASS canonical record codec, identity binding and V1 payload schemas");

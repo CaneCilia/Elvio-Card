@@ -12,6 +12,8 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		A12D999D88C646F198276D11 /* Wlt1.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276D12 /* Wlt1.swift */; };
+		A12D999D88C646F198276D13 /* schemas in Resources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276D14 /* schemas */; };
+		A12D999D88C646F198276D15 /* RecordCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276D16 /* RecordCodec.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
 
@@ -26,6 +28,8 @@
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = ElvioCard/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = ElvioCard/SceneDelegate.swift; sourceTree = "<group>"; };
 		A12D999D88C646F198276D12 /* Wlt1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Wlt1.swift; path = ../native/wallet-security/ios/Wlt1.swift; sourceTree = "<group>"; };
+		A12D999D88C646F198276D14 /* schemas */ = {isa = PBXFileReference; lastKnownFileType = folder; name = schemas; path = ../../../shared/contracts/schemas; sourceTree = SOURCE_ROOT; };
+		A12D999D88C646F198276D16 /* RecordCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RecordCodec.swift; path = ../native/wallet-security/ios/RecordCodec.swift; sourceTree = SOURCE_ROOT; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = ElvioCard/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -49,6 +53,8 @@
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
 				A12D999D88C646F198276D12 /* Wlt1.swift */,
+				A12D999D88C646F198276D14 /* schemas */,
+				A12D999D88C646F198276D16 /* RecordCodec.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -165,6 +171,7 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				A12D999D88C646F198276D13 /* schemas in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,6 +260,7 @@
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
 				A12D999D88C646F198276D11 /* Wlt1.swift in Sources */,
+				A12D999D88C646F198276D15 /* RecordCodec.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
