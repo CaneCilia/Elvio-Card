@@ -20,6 +20,10 @@ const sample = [
   kdf.iterations,
   kdf.lanes,
   kdf.length,
+  password.envelope.nonce,
+  password.envelope.ciphertext,
+  password.envelope.tag,
+  password.plaintext,
 ].join(' ');
 const input =
   [
@@ -106,6 +110,7 @@ try {
       dir,
       native + 'android/com/elviocard/security/Wlt1.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
+      native + 'android/com/elviocard/security/PasswordWrapper.java',
       'VerifyWlt1.java',
     ]);
     run('java', ['-cp', dir + delimiter + jar, 'VerifyWlt1']);

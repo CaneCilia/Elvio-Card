@@ -1,5 +1,6 @@
 import com.elviocard.security.Wlt1;
 import com.elviocard.security.PasswordWrappingKey;
+import com.elviocard.security.PasswordWrapper;
 import com.elviocard.security.PasswordWrappingKey.Profile;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +39,31 @@ public class VerifyWlt1 {
             throw new AssertionError("Accepted unsupported profile");
         } catch (IllegalArgumentException expectedFailure) {}
         System.out.println("PASS: JVM password derivation and rejection checks");
+        var fixture = new PasswordWrapper(vault, epoch, wrapper, salt, decoder.decode(fields[12]),
+                decoder.decode(fields[13]), decoder.decode(fields[14]));
+        if (!Arrays.equals(fixture.unwrap(phrase), decoder.decode(fields[15])))
+            throw new AssertionError("Wrong fixture root");
+        byte[] root = PasswordWrapper.newRoot();
+        var a = PasswordWrapper.wrap(root, phrase, vault, epoch);
+        var b = PasswordWrapper.wrap(root, phrase, vault, epoch);
+        if (a.wrapper.equals(b.wrapper) || Arrays.equals(a.salt(), b.salt()) ||
+                Arrays.equals(a.nonce(), b.nonce()) || Arrays.equals(root, PasswordWrapper.newRoot()) ||
+                !Arrays.equals(root, a.unwrap(phrase)) || !Arrays.equals(root, b.unwrap(phrase)))
+            throw new AssertionError("Root wrapping or freshness failed");
+        Arrays.fill(root, (byte) 0);
+        reject(a, phrase + "x");
+        reject(new PasswordWrapper(vault, epoch + 1, a.wrapper, a.salt(), a.nonce(), a.ciphertext(), a.tag()), phrase);
+        reject(new PasswordWrapper(vault, epoch, a.wrapper, a.salt(), b.nonce(), a.ciphertext(), a.tag()), phrase);
+        reject(new PasswordWrapper(vault, epoch, a.wrapper, a.salt(), a.nonce(), b.ciphertext(), a.tag()), phrase);
+        reject(new PasswordWrapper(vault, epoch, a.wrapper, a.salt(), a.nonce(), a.ciphertext(), b.tag()), phrase);
+        System.out.println("PASS: JVM root wrapping, freshness and authentication");
+    }
+
+    private static void reject(PasswordWrapper value, String phrase) throws Exception {
+        try {
+            value.unwrap(phrase);
+            throw new AssertionError("Unauthenticated root accepted");
+        } catch (AEADBadTagException expected) {}
     }
 
     public static void main(String[] args) throws Exception {
