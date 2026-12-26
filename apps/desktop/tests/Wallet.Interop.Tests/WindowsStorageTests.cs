@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Wallet.Infrastructure.Database;
+using Wallet.Security.Cryptography;
 
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 static class WindowsStorageTests
@@ -26,13 +27,74 @@ static class WindowsStorageTests
             Fails<IOException>(() => SqlCipherDatabase.Create(folder, phrase, phrase));
             Fails<InvalidDataException>(() => SqlCipherDatabase.Verify(folder, Guid.NewGuid(), phrase));
             Fails<AuthenticationTagMismatchException>(() => SqlCipherDatabase.Verify(folder, id, phrase + "x"));
+            Fails<AuthenticationTagMismatchException>(() => SqlCipherDatabase.Unlock(folder, id, phrase + "x"));
+            var markerText = "Offline synthetic marker 81624";
+            var original = utf8.GetBytes("""{"archived":false,"attachment_refs":[],"fields":{"service":"Synthetic"},"payload_schema":1,"record_type":"credential","title":"Offline synthetic marker 81624"}""");
+            var updated = utf8.GetBytes(utf8.GetString(original).Replace("81624", "92535"));
+            var session = SqlCipherDatabase.Unlock(folder, id, phrase);
+            RecordIdentity remaining;
+            using (session)
+            {
+                if (session.List().Count != 0) throw new Exception("New vault was not empty");
+                var first = session.Add(original);
+                remaining = session.Add(updated);
+                if (session.List().Count != 2 || !session.Load(first).SequenceEqual(original))
+                    throw new Exception("Create or read failed");
+                Fails<InvalidDataException>(() => session.Edit(first, "{}"u8));
+                Fails<ArgumentException>(() => session.Load(first with { Vault = Guid.NewGuid() }));
+                using var other = SqlCipherDatabase.Unlock(folder, id, phrase);
+                var current = other.Edit(first, updated);
+                if (current.Revision == first.Revision || current.ObjectId != first.ObjectId ||
+                    !session.Load(current).SequenceEqual(updated)) throw new Exception("Update failed");
+                Fails<InvalidOperationException>(() => session.Edit(first, original));
+                Fails<InvalidOperationException>(() => session.Delete(first));
+                session.Delete(current);
+                Fails<KeyNotFoundException>(() => other.Load(current));
+                Fails<KeyNotFoundException>(() => other.Edit(current, original));
+                if (other.List().Single() != remaining) throw new Exception("Deletion failed");
+            }
+            Fails<ObjectDisposedException>(() => session.List());
+            Fails<ObjectDisposedException>(() => session.Load(remaining));
+            Fails<ObjectDisposedException>(() => session.Add(original));
+            using (var reopened = SqlCipherDatabase.Unlock(folder, id, phrase))
+            {
+                if (reopened.List().Single() != remaining || !reopened.Load(remaining).SequenceEqual(updated))
+                    throw new Exception("Records did not survive reopen");
+                using var probe = OpenSyntheticDatabase(dbPath, anchorPath);
+                using var cmd = probe.CreateCommand();
+                cmd.CommandText = "SELECT count(*) FROM revisions";
+                if (cmd.ExecuteScalar() is not 4L) throw new Exception("Revision history was not retained");
+                cmd.CommandText = """
+                    CREATE TRIGGER simulate_failure AFTER INSERT ON revisions
+                    BEGIN SELECT RAISE(FAIL, 'test write interruption'); END;
+                    """;
+                cmd.ExecuteNonQuery();
+                Fails<SqliteException>(() => reopened.Edit(remaining, original));
+                cmd.CommandText = "DROP TRIGGER simulate_failure";
+                cmd.ExecuteNonQuery();
+                cmd.CommandText = "SELECT count(*) FROM revisions";
+                if (cmd.ExecuteScalar() is not 4L || !reopened.Load(remaining).SequenceEqual(updated))
+                    throw new Exception("Failed update was not rolled back");
+                cmd.CommandText = """
+                    UPDATE revisions SET envelope = (SELECT envelope FROM revisions WHERE object_id <> $id LIMIT 1)
+                    WHERE object_id = $id
+                    """;
+                cmd.Parameters.AddWithValue("$id", remaining.ObjectId.ToString());
+                if (cmd.ExecuteNonQuery() != 1) throw new Exception("Substitution test setup failed");
+                Fails<InvalidDataException>(() => reopened.Load(remaining));
+                Fails<InvalidDataException>(() => reopened.List());
+                Fails<InvalidDataException>(() => reopened.Delete(remaining));
+                Console.WriteLine("PASS rollback after failed insert and rejection of substituted record bytes");
+            }
+            Console.WriteLine("PASS Windows record lifecycle, competing writers, deletion, lock and reopen");
             var encrypted = File.ReadAllBytes(dbPath);
             var protectedBytes = File.ReadAllBytes(anchorPath);
             if (Directory.GetFiles(folder).Length != 2 || temp.GetDirectories().Length != 1 ||
                 encrypted.Length < 4096 || encrypted.AsSpan().StartsWith("SQLite format 3"u8))
                 throw new Exception("Unexpected database or leftover staging files");
             foreach (var file in new[] { encrypted, protectedBytes })
-            foreach (var marker in new[] { "vault_meta", "key_wrappers", id.ToString(), phrase, phrase.Normalize() })
+            foreach (var marker in new[] { "vault_meta", "key_wrappers", id.ToString(), phrase, phrase.Normalize(),
+                markerText, "Offline synthetic marker 92535", remaining.ObjectId.ToString(), "tombstone" })
                 if (file.AsSpan().IndexOf(utf8.GetBytes(marker)) >= 0)
                     throw new Exception("Plaintext marker in storage");
             Fails<SqliteException>(() =>
@@ -74,5 +136,27 @@ static class WindowsStorageTests
             }
             temp.Delete();
         }
+    }
+
+    // Test-only second connection to inject failures into this disposable synthetic database.
+    private static SqliteConnection OpenSyntheticDatabase(string path, string anchorPath)
+    {
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder {
+            DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString());
+        try
+        {
+            db.Open();
+            byte[] anchor = ProtectedData.Unprotect(File.ReadAllBytes(anchorPath),
+                "Wallet/local/empty-vault/v1"u8.ToArray(), DataProtectionScope.CurrentUser);
+            try
+            {
+                if (SQLitePCL.raw.sqlite3_key(db.Handle!, anchor.AsSpan(0, 32)) != SQLitePCL.raw.SQLITE_OK)
+                    throw new Exception("Test database connection failed");
+            }
+            finally { CryptographicOperations.ZeroMemory(anchor); }
+            return db;
+        }
+        catch { db.Dispose(); throw; }
     }
 }

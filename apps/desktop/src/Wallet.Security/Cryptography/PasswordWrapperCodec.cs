@@ -84,6 +84,13 @@ public static class PasswordWrapperCodec
     public static void VerifyLocal(byte[] wire, string password, Guid vault, long epoch,
         Guid wrapper, byte[] protectedCheckpoint)
     {
+        CryptographicOperations.ZeroMemory(RecoverLocal(wire, password, vault, epoch, wrapper, protectedCheckpoint));
+    }
+
+    // Ownership of the verified key transfers to the caller, which must clear it when locked.
+    public static byte[] RecoverLocal(byte[] wire, string password, Guid vault, long epoch,
+        Guid wrapper, byte[] protectedCheckpoint)
+    {
         if (protectedCheckpoint.Length != 32) throw new InvalidDataException();
         var root = Decode(wire, vault, epoch, wrapper).Unwrap(password);
         try
@@ -95,7 +102,8 @@ public static class PasswordWrapperCodec
                     throw new CryptographicException("Vault key verification failed.");
             }
             finally { CryptographicOperations.ZeroMemory(check); }
+            return root;
         }
-        finally { CryptographicOperations.ZeroMemory(root); }
+        catch { CryptographicOperations.ZeroMemory(root); throw; }
     }
 }

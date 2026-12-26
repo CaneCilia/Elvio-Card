@@ -6,7 +6,7 @@ using Wallet.Security.Cryptography;
 
 namespace Wallet.Infrastructure.Database;
 
-// Windows prototype for a newly created vault. No unlocked session or user records.
+// Windows local vault prototype. Connections are never pooled across lock boundaries.
 [SupportedOSPlatform("windows")]
 public static class SqlCipherDatabase
 {
@@ -14,11 +14,12 @@ public static class SqlCipherDatabase
     private const string Anchor = "local.dpapi";
     private static readonly byte[] Purpose = "Wallet/local/empty-vault/v1"u8.ToArray();
 
-    private static SqliteConnection Connect(string folder, byte[] key, bool create)
+    private static SqliteConnection Connect(string folder, byte[] key, bool create, bool writable = false)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder {
             DataSource = Path.Combine(folder, Database),
-            Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadOnly,
+            Mode = create ? SqliteOpenMode.ReadWriteCreate :
+                writable ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
             Cache = SqliteCacheMode.Private, Pooling = false
         }.ToString());
         try
@@ -123,6 +124,14 @@ public static class SqlCipherDatabase
 
     public static void Verify(string directory, Guid expectedVault, string password)
     {
+        using var verified = Authenticate(directory, expectedVault, password, false);
+    }
+
+    public static VaultSession Unlock(string directory, Guid expectedVault, string password) =>
+        Authenticate(directory, expectedVault, password, true);
+
+    private static VaultSession Authenticate(string directory, Guid expectedVault, string password, bool writable)
+    {
         var folder = Path.GetFullPath(directory);
         byte[] blob;
         using (var file = File.OpenRead(Path.Combine(folder, Anchor)))
@@ -138,9 +147,11 @@ public static class SqlCipherDatabase
                 throw new InvalidDataException("Unexpected vault.");
             var wrapper = new Guid(anchor.AsSpan(48, 16), true);
             var key = anchor[..32];
+            SqliteConnection db;
+            try { db = Connect(folder, key, false, writable); }
+            finally { CryptographicOperations.ZeroMemory(key); }
             try
             {
-                using var db = Connect(folder, key, false);
                 using var cmd = db.CreateCommand();
                 cmd.CommandText = """
                     SELECT w.envelope FROM vault_meta m JOIN key_wrappers w ON w.vault_id=m.vault_id
@@ -154,10 +165,13 @@ public static class SqlCipherDatabase
                     !CryptographicOperations.FixedTimeEquals(SHA256.HashData(wire), anchor.AsSpan(96)))
                     throw new InvalidDataException("Missing or changed vault checkpoint.");
                 var check = anchor[64..96];
-                try { PasswordWrapperCodec.VerifyLocal(wire, password, expectedVault, 1, wrapper, check); }
+                byte[] root;
+                try { root = PasswordWrapperCodec.RecoverLocal(wire, password, expectedVault, 1, wrapper, check); }
                 finally { CryptographicOperations.ZeroMemory(check); }
+                try { return new VaultSession(db, root, expectedVault, writable); }
+                catch { CryptographicOperations.ZeroMemory(root); throw; }
             }
-            finally { CryptographicOperations.ZeroMemory(key); }
+            catch { db.Dispose(); throw; }
         }
         finally { CryptographicOperations.ZeroMemory(anchor); }
     }

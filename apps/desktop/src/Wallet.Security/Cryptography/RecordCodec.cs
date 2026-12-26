@@ -60,10 +60,18 @@ public static class RecordCodec
 
     // Null denotes an authenticated local deletion. A malformed or altered envelope always throws.
     public static byte[]? OpenRevision(byte[] wire, RecordIdentity expected, byte[] root, bool allowDeletion = true)
+        => OpenChecked(wire, expected, root, allowDeletion, null);
+
+    public static byte[]? OpenLocalHead(byte[] wire, RecordIdentity expected, byte[] root, Guid? parent)
+        => OpenChecked(wire, expected, root, true, parent.HasValue ? [parent.Value] : []);
+
+    private static byte[]? OpenChecked(byte[] wire, RecordIdentity expected, byte[] root,
+        bool allowDeletion, Guid[]? parents)
     {
         try
         {
             var revision = Decode(wire, expected, allowDeletion);
+            if (parents != null && !revision.Parents.SequenceEqual(parents)) throw new InvalidDataException();
             var plain = revision.Open(root);
             if (!revision.IsTombstone) return plain;
             CryptographicOperations.ZeroMemory(plain);
