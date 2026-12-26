@@ -151,3 +151,36 @@ RejectWrapper(first with { Nonce = second.Nonce }, phrase);
 RejectWrapper(first with { Ciphertext = second.Ciphertext }, phrase);
 RejectWrapper(first with { Tag = second.Tag }, phrase);
 Console.WriteLine("PASS WLT1 password root wrapping, freshness and authentication");
+
+using var recordDoc = JsonDocument.Parse(File.ReadAllBytes(
+    Path.Combine(AppContext.BaseDirectory, "vectors", "record-encryption.json")));
+var vector = recordDoc.RootElement;
+var header = vector.GetProperty("envelope");
+var recordRoot = Bytes(vector.GetProperty("hkdf"), "ikm");
+var payload = Bytes(vector, "plaintext");
+var sampleRecord = new RecordEnvelope(header.GetProperty("vault_id").GetGuid(),
+    header.GetProperty("epoch").GetInt64(), header.GetProperty("object_id").GetGuid(),
+    header.GetProperty("revision_id").GetGuid(), [], Bytes(header, "nonce"),
+    Bytes(header, "ciphertext"), Bytes(header, "tag"));
+if (!sampleRecord.Open(recordRoot).SequenceEqual(payload)) throw new Exception("Record fixture failed");
+RecordEnvelope Edit() => RecordEnvelope.Seal(recordRoot, sampleRecord.Vault, 1, sampleRecord.ObjectId,
+    [sampleRecord.Revision], payload);
+var edit = Edit();
+var retry = Edit();
+if (edit.Revision == retry.Revision || edit.Nonce.SequenceEqual(retry.Nonce) ||
+    !edit.Open(recordRoot).SequenceEqual(payload)) throw new Exception("Record edit failed");
+void RejectRecord(RecordEnvelope value, byte[] key)
+{
+    try { value.Open(key); }
+    catch (AuthenticationTagMismatchException) { return; }
+    throw new Exception("Unauthenticated record accepted");
+}
+RejectRecord(edit, new byte[32]);
+RejectRecord(edit with { Parents = [] }, recordRoot);
+RejectRecord(edit with { ObjectId = Guid.NewGuid() }, recordRoot);
+RejectRecord(edit with { Ciphertext = retry.Ciphertext }, recordRoot);
+RejectRecord(edit with { Tag = retry.Tag }, recordRoot);
+try { (edit with { Parents = [fixture.Vault, fixture.Vault] }).Open(recordRoot);
+    throw new Exception("Duplicate parents accepted"); }
+catch (ArgumentException) { }
+Console.WriteLine("PASS WLT1 record fixture, edits and authentication");
