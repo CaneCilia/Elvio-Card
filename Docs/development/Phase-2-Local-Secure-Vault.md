@@ -1,6 +1,6 @@
 # Phase 2 - Local secure vault
 
-**Status** - Both previews validate sample passwords. Windows, Android and iOS have password derivation and in-memory root wrapping code independent of the UI. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
+**Status** - Both previews validate sample passwords. Windows, Android and iOS have password derivation, root wrapping and record encryption code independent of the UI. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
 
 Build an offline vault that users can create, unlock, lock and recover without a cloud account. Use synthetic data until independent security review is complete. Defer platform installation, signing profiles and environment configuration.
 
@@ -20,7 +20,9 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [ ] Build the iOS Argon2 pod and Swift implementation, then run the shared fixture on macOS and iOS.
 - [x] Generate a random 32-byte vault root and wrap it with a password using WLT1 AES-256-GCM. Verify on Windows and the host JVM.
 - [ ] Verify root wrapping on Apple platforms and Android devices.
-- [ ] Encrypt and authenticate records using the WLT1 payload profile.
+- [x] Encrypt and authenticate in-memory V1 record bytes using the WLT1 payload profile on Windows and the host JVM.
+- [ ] Verify record encryption on Apple platforms and Android devices.
+- [ ] Add strict serialized envelope decoding, canonical payload validation and expected record identity checks before storage integration.
 - [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
@@ -35,7 +37,9 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all nine checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all ten checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+
+Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry. The APIs do not parse payload schemas, authorize remote revisions or persist data.
 
 Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. These APIs use typed fields in memory. Before unlocking, validate the serialized envelope and verify the recovered root against authenticated vault state. Never persist plaintext roots.
 
