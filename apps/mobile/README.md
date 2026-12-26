@@ -1,5 +1,7 @@
 # Elvio Card for React Native
 
+For a phone preview without native build tools, follow the [Expo Go instructions](../../README.md#try-it-on-your-phone). Run Expo from `apps/expo-preview`. The instructions below cover the native app.
+
 The preview uses the React Native community template 0.89.1. From apps/mobile with dependencies available, run the following checks.
 
 ```sh
