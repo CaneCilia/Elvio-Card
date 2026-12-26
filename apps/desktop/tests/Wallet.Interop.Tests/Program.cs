@@ -270,4 +270,18 @@ foreach (var bad in new[] {
 }
 Console.WriteLine("PASS empty vault root confirmation without a user record");
 
+var deletion = RecordEnvelope.SealDeletion(recordRoot, identity);
+var deletedId = identity with { Revision = deletion.Revision };
+var deletedWire = RecordCodec.Encode(deletion);
+if (RecordCodec.OpenRevision(deletedWire, deletedId, recordRoot) != null ||
+    deletion.Parents.Single() != identity.Revision) throw new Exception("Invalid deletion");
+Invalid(() => RecordCodec.Open(deletedWire, deletedId, recordRoot));
+try
+{
+    RecordCodec.OpenRevision(RecordCodec.Encode(deletion with { Parents = [edit.Revision] }), deletedId, recordRoot);
+    throw new Exception("Changed deletion parent accepted");
+}
+catch (AuthenticationTagMismatchException) { }
+Console.WriteLine("PASS authenticated tombstone and rejection of changed parent");
+
 if (OperatingSystem.IsWindows()) WindowsStorageTests.Run(phrase, utf8);
