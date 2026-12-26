@@ -29,6 +29,7 @@ const sample = [
   record.envelope.epoch,
   record.envelope.object_id,
   record.envelope.revision_id,
+  record.digest,
 ].join(' ');
 const input =
   [
@@ -107,8 +108,15 @@ try {
   } else {
     if (!process.env.BCPROV_JAR)
       throw new Error('Set BCPROV_JAR to bcprov-jdk18on-1.87.jar');
-    const jar = resolve(process.env.BCPROV_JAR);
+    if (!process.env.GSON_JAR) throw new Error('Set GSON_JAR to gson-2.13.2.jar');
+    const jar = [
+      resolve(process.env.BCPROV_JAR),
+      resolve(process.env.GSON_JAR),
+      resolve(__dirname, '../../../../shared/contracts/schemas'),
+    ].join(delimiter);
     run('javac', [
+      '-encoding',
+      'UTF-8',
       '-cp',
       jar,
       '-d',
@@ -117,6 +125,7 @@ try {
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
       native + 'android/com/elviocard/security/RecordEnvelope.java',
+      native + 'android/com/elviocard/security/RecordCodec.java',
       'VerifyWlt1.java',
     ]);
     run('java', ['-cp', dir + delimiter + jar, 'VerifyWlt1']);

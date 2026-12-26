@@ -2,6 +2,7 @@ import com.elviocard.security.Wlt1;
 import com.elviocard.security.PasswordWrappingKey;
 import com.elviocard.security.PasswordWrapper;
 import com.elviocard.security.RecordEnvelope;
+import com.elviocard.security.RecordCodec;
 import com.elviocard.security.PasswordWrappingKey.Profile;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
@@ -92,6 +93,35 @@ public class VerifyWlt1 {
             throw new AssertionError("Duplicate parents accepted");
         } catch (IllegalArgumentException expected) {}
         System.out.println("PASS: JVM record fixture, edits and authentication");
+        byte[] wire = RecordCodec.encode(fixture);
+        if (!Arrays.equals(java.security.MessageDigest.getInstance("SHA-256").digest(wire),
+                Base64.getUrlDecoder().decode(fields[20])) ||
+                !Arrays.equals(RecordCodec.open(wire, v[0], vault, epoch, object, revision), v[8]))
+            throw new AssertionError("Record codec failed");
+        try {
+            RecordCodec.open(wire, v[0], vault, epoch, object, UUID.randomUUID());
+            throw new AssertionError("Substituted revision accepted");
+        } catch (IllegalArgumentException expected) {}
+        String json = new String(wire, StandardCharsets.UTF_8);
+        for (String invalid : new String[]{json + " ", "{\"v\":1," + json.substring(1),
+                json.replace("record", "manifest"), json.replace("null", "0"),
+                json.replace("\"v\":1", "\"v\":2"), json.replace("BAQEBAQEBAQEBAQE", "BAQEBAQEBAQEBAQE=")}) {
+            try {
+                RecordCodec.open(invalid.getBytes(StandardCharsets.UTF_8), v[0], vault, epoch, object, revision);
+                throw new AssertionError("Invalid envelope accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        String text = new String(v[8], StandardCharsets.UTF_8);
+        for (String invalid : new String[]{text + "\n", text.replace("notes", "pin"),
+                text.replace("café", "caf\\u00e9"), text.replace("false", "0"),
+                "{\"archived\":false," + text.substring(1)}) {
+            try {
+                if (invalid.equals(text)) throw new AssertionError("Payload mutation had no effect");
+                RecordEnvelope.seal(v[0], vault, epoch, object, parents, invalid.getBytes(StandardCharsets.UTF_8));
+                throw new AssertionError("Invalid payload accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        System.out.println("PASS: JVM canonical codec, identity and payload rejection");
     }
 
     private static void rejectRecord(RecordEnvelope value, byte[] root) throws Exception {

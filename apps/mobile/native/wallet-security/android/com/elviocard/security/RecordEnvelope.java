@@ -75,6 +75,7 @@ public final class RecordEnvelope {
                                       UUID[] parents, byte[] payload) throws GeneralSecurityException {
         if (payload.length < 1 || payload.length > 1048576)
             throw new IllegalArgumentException("Invalid payload length");
+        RecordCodec.validate(payload);
         byte[] nonce = new byte[12];
         new SecureRandom().nextBytes(nonce);
         RecordEnvelope result = new RecordEnvelope(vault, epoch, object, UUID.randomUUID(),
@@ -96,7 +97,14 @@ public final class RecordEnvelope {
     public byte[] open(byte[] root) throws GeneralSecurityException {
         byte[] key = key(root);
         try {
-            return Wlt1.open(key, nonce, aad(), ciphertext, tag);
+            byte[] bytes = Wlt1.open(key, nonce, aad(), ciphertext, tag);
+            try {
+                RecordCodec.validate(bytes);
+                return bytes;
+            } catch (RuntimeException e) {
+                Arrays.fill(bytes, (byte) 0);
+                throw e;
+            }
         } finally {
             Arrays.fill(key, (byte) 0);
         }
