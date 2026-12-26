@@ -1,4 +1,9 @@
 import com.elviocard.security.Wlt1;
+import com.elviocard.security.PasswordWrappingKey;
+import com.elviocard.security.PasswordWrappingKey.Profile;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.Arrays;
@@ -6,8 +11,38 @@ import java.util.Base64;
 import javax.crypto.AEADBadTagException;
 
 public class VerifyWlt1 {
+    private static void password(String[] fields) throws Exception {
+        var decoder = Base64.getUrlDecoder();
+        String phrase = new String(decoder.decode(fields[0]), StandardCharsets.UTF_8);
+        byte[] salt = decoder.decode(fields[1]);
+        UUID vault = UUID.fromString(fields[2]), wrapper = UUID.fromString(fields[4]);
+        long epoch = Long.parseLong(fields[3]);
+        byte[] expected = decoder.decode(fields[5]);
+        var profile = new Profile(fields[6], Integer.parseInt(fields[7]), Integer.parseInt(fields[8]),
+                Integer.parseInt(fields[9]), Integer.parseInt(fields[10]), Integer.parseInt(fields[11]), salt);
+        for (String value : new String[]{phrase, Normalizer.normalize(phrase, Normalizer.Form.NFC)}) {
+            if (!Arrays.equals(expected, PasswordWrappingKey.derive(value, profile, vault, epoch, wrapper)))
+                throw new AssertionError("Password wrapping key mismatch");
+        }
+        if (Arrays.equals(expected, PasswordWrappingKey.derive(phrase.trim(), profile, vault, epoch, wrapper))
+                || Arrays.equals(expected, PasswordWrappingKey.derive(phrase, profile, vault, epoch + 1, wrapper)))
+            throw new AssertionError("Missing password or epoch binding");
+        for (String invalid : new String[]{"", "\ud800", "é".repeat(513)}) {
+            try {
+                PasswordWrappingKey.derive(invalid, profile, vault, epoch, wrapper);
+                throw new AssertionError("Accepted invalid password");
+            } catch (IllegalArgumentException expectedFailure) {}
+        }
+        try {
+            new Profile("argon2id", 19, 1, 3, 4, 32, salt);
+            throw new AssertionError("Accepted unsupported profile");
+        } catch (IllegalArgumentException expectedFailure) {}
+        System.out.println("PASS: JVM password derivation and rejection checks");
+    }
+
     public static void main(String[] args) throws Exception {
         var input = new BufferedReader(new InputStreamReader(System.in));
+        password(input.readLine().split(" "));
         String line;
         int count = 0;
         while ((line = input.readLine()) != null) {
