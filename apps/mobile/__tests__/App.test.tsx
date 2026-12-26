@@ -71,27 +71,46 @@ const pressButton = async (tree: Renderer.ReactTestRenderer, label: string) => {
 it.each([
   ['Create a vault', 'Choose a master password', 'Prepare for recovery'],
   ['Restore a vault', 'Find your encrypted backup', 'Check the restored vault'],
-])(
-  'walks through %s without requesting secrets',
-  async (choice, first, last) => {
-    let tree!: Renderer.ReactTestRenderer;
-    await Renderer.act(() => {
-      tree = Renderer.create(<App />);
-    });
-    const press = (label: string) => pressButton(tree, label);
-    const screen = () => JSON.stringify(tree.toJSON());
-    await press(choice);
-    expect(screen()).toContain(first);
+])('walks through %s and resets on back', async (choice, first, last) => {
+  let tree!: Renderer.ReactTestRenderer;
+  await Renderer.act(() => {
+    tree = Renderer.create(<App />);
+  });
+  const press = (label: string) => pressButton(tree, label);
+  const screen = () => JSON.stringify(tree.toJSON());
+  const advance = async () => {
+    if (choice === 'Create a vault') {
+      const field = (label: string) =>
+        tree.root.findByProps({ accessibilityLabel: label }).props;
+      expect(field('Sample master password').value).toBe('');
+      expect(field('Sample master password').secureTextEntry).toBe(true);
+      expect(field('Next').disabled).toBe(true);
+      await press('Show passwords');
+      expect(field('Sample master password').secureTextEntry).toBe(false);
+      await Renderer.act(() => {
+        field('Sample master password').onChangeText('A sample phrase');
+        field('Confirm sample password').onChangeText('A sample phrase ');
+      });
+      expect(field('Next').disabled).toBe(true);
+      await Renderer.act(() => {
+        field('Confirm sample password').onChangeText('A sample phrase');
+      });
+      expect(field('Next').disabled).toBe(false);
+    }
     await press('Next');
-    expect(screen()).toContain(last);
-    await press('Back');
-    expect(screen()).toContain(first);
-    await press('Next');
-    await press('Return to welcome');
-    expect(screen()).toContain('Welcome to Elvio');
-    await press(choice);
-    await press('Back');
-    expect(screen()).toContain('Welcome to Elvio');
-    await Renderer.act(() => tree.unmount());
-  },
-);
+    expect(screen()).not.toContain('A sample phrase');
+  };
+  await press(choice);
+  expect(screen()).toContain(first);
+  await advance();
+  expect(screen()).toContain(last);
+  await press('Back');
+  expect(screen()).toContain(first);
+  await advance();
+  await press('Return to welcome');
+  expect(screen()).toContain('Welcome to Elvio');
+  await press(choice);
+  await press('Back');
+  expect(screen()).toContain('Welcome to Elvio');
+  await Renderer.act(() => tree.unmount());
+});

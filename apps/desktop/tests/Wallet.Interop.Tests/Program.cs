@@ -1,3 +1,4 @@
+using Wallet.Application.Services;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Wallet.Security.Cryptography;
@@ -62,3 +63,65 @@ foreach (var path in guide.Paths)
     if (guide.Current != null || guide.Index != 0) throw new Exception("Guide did not reset");
 }
 Console.WriteLine("PASS onboarding navigation");
+
+static void Expect(string sample, string repeat, string expected)
+{
+    if (PasswordPolicy.Check(sample, repeat).Status != expected)
+        throw new Exception($"Password check failed for {expected}");
+}
+const string demo = "A sample phrase";
+Expect(demo, demo, "match");
+Expect(demo[..14], demo[..14], "short");
+Expect(demo, demo.ToLowerInvariant(), "mismatch");
+Expect(demo, demo + " ", "mismatch");
+Expect(demo, "", "confirm");
+Expect("PASSWORDPASSWORD", "PASSWORDPASSWORD", "common");
+Expect(new string('a', 15), "", "common");
+Expect(demo + "e\u0301", demo + "\u00e9", "match");
+Expect(demo + "\ud800", "", "invalid");
+Expect(demo, "\udfff", "invalid");
+Expect(demo[..13] + "\U0001F512", "", "short");
+var boundary = demo + "x" + string.Concat(Enumerable.Repeat("\U0001F512", 252));
+Expect(boundary, boundary, "match");
+Expect(boundary + "x", "", "long");
+Console.WriteLine("PASS password policy");
+
+using var argon = JsonDocument.Parse(File.ReadAllBytes(
+    Path.Combine(AppContext.BaseDirectory, "vectors", "argon2id.json")));
+using var wrapper = JsonDocument.Parse(File.ReadAllBytes(
+    Path.Combine(AppContext.BaseDirectory, "vectors", "password-wrapper.json")));
+var phrase = argon.RootElement.GetProperty("passphrase").GetString()!;
+var envelope = wrapper.RootElement.GetProperty("envelope");
+var profile = envelope.GetProperty("kdf");
+var expected = Bytes(wrapper.RootElement.GetProperty("hkdf"), "okm");
+byte[] Derive(string sample, JsonElement kdf, long epoch = 1) =>
+    PasswordWrappingKey.Derive(sample, kdf, envelope.GetProperty("vault_id").GetGuid(),
+        epoch, envelope.GetProperty("wrapper_id").GetGuid());
+
+if (!Derive(phrase, profile).SequenceEqual(expected) ||
+    !Derive(phrase.Normalize(), profile).SequenceEqual(expected) ||
+    Derive(phrase.Trim(), profile).SequenceEqual(expected) ||
+    Derive(phrase, profile, 2).SequenceEqual(expected) ||
+    Derive(phrase, PasswordWrappingKey.NewProfile()).SequenceEqual(expected))
+    throw new Exception("Password wrapping key mismatch");
+
+void Reject(string sample, JsonElement kdf, long epoch = 1)
+{
+    try { Derive(sample, kdf, epoch); }
+    catch (ArgumentException) { return; }
+    throw new Exception("Accepted invalid password derivation input");
+}
+Reject("\ud800", profile);
+Reject(new string('é', 513), profile);
+Reject(phrase, profile, 0);
+var raw = profile.GetRawText();
+foreach (var invalid in new[] {
+    raw.Replace("65536", "1"), raw.Replace("argon2id", "argon2i"),
+    raw.Replace("19", "16"), raw.Replace("ICEi", "IC="),
+    raw.Insert(1, "\"lanes\":4,"), raw.Insert(1, "\"extra\":0,"), "{}"
+})
+{
+    using var bad = JsonDocument.Parse(invalid);
+    Reject(phrase, bad.RootElement);
+}
+Console.WriteLine("PASS WLT1 password wrapping key and profile validation");

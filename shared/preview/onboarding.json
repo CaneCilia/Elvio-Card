@@ -4,7 +4,7 @@
     "steps": [
       {
         "heading": "Choose a master password",
-        "body": "Your master password will unlock the vault on this device. Plan a unique passphrase of at least 15 characters. This guide never asks you to enter it."
+        "body": "Use a made-up password for this preview. Try at least 15 characters. Nothing will be saved."
       },
       {
         "heading": "Prepare for recovery",

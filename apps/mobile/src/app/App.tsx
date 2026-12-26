@@ -1,3 +1,4 @@
+import PasswordStep from '../features/onboarding/PasswordStep';
 import guides from '../../../../shared/preview/onboarding.json';
 import React, { useEffect, useState } from 'react';
 import {
@@ -159,6 +160,7 @@ export default function App() {
           <Dashboard close={() => show(false)} />
         ) : guide && path && step ? (
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             key={step.heading}
             contentContainerStyle={[s.body, s.intro]}
           >
@@ -173,7 +175,9 @@ export default function App() {
               {step.heading}
             </Text>
             <Text style={s.muted}>{step.body}</Text>
-            {guide.index + 1 < path.steps.length ? (
+            {guide.path === 0 && guide.index === 0 ? (
+              <PasswordStep next={() => setGuide({ ...guide, index: 1 })} />
+            ) : guide.index + 1 < path.steps.length ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Next"

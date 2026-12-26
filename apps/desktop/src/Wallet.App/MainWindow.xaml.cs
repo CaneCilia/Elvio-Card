@@ -24,6 +24,8 @@ public sealed partial class MainWindow : Window
             RenderGuide();
             e.Handled = true;
         };
+        Master.PasswordChanged += (_, _) => ValidatePassword();
+        Confirmation.PasswordChanged += (_, _) => ValidatePassword();
         Category.ItemsSource = preview.Categories;
         Category.SelectedIndex = 0;
         Dashboard.KeyDown += OnKeyDown;
@@ -46,6 +48,8 @@ public sealed partial class MainWindow : Window
 
     private void NextStep(object sender, RoutedEventArgs args)
     {
+        if (PasswordForm.Visibility == Visibility.Visible &&
+            !PasswordPolicy.Check(Master.Password, Confirmation.Password).Accepted) return;
         guide.Next();
         RenderGuide();
     }
@@ -56,8 +60,32 @@ public sealed partial class MainWindow : Window
         RenderGuide();
     }
 
+    private void ToggleReveal(object sender, RoutedEventArgs args)
+    {
+        Master.PasswordRevealMode = Confirmation.PasswordRevealMode =
+            Reveal.IsChecked == true ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
+    }
+
+    private void ValidatePassword()
+    {
+        var result = PasswordPolicy.Check(Master.Password, Confirmation.Password);
+        Advance.IsEnabled = result.Accepted;
+        Feedback.Text = result.Message;
+        Strength.Text = result.Status switch
+        {
+            "short" or "common" => "Strength estimate: weak",
+            "invalid" or "long" => "",
+            _ => result.Length >= 24 ? "Length: 24+ characters" : "Minimum length met"
+        };
+    }
+
     private void RenderGuide(bool focus = true)
     {
+        Master.PasswordRevealMode = Confirmation.PasswordRevealMode = PasswordRevealMode.Hidden;
+        Master.Password = Confirmation.Password = "";
+        Reveal.IsChecked = false;
+        PasswordForm.Visibility = Visibility.Collapsed;
+        Advance.IsEnabled = true;
         Welcome.ChangeView(null, 0, null);
         if (guide.Path is null || guide.Current is null)
         {
@@ -72,7 +100,13 @@ public sealed partial class MainWindow : Window
         Heading.Text = guide.Current.Heading;
         BodyText.Text = guide.Current.Body;
         Advance.Content = guide.HasNext ? "Next" : "Return to welcome";
-        Advance.Focus(FocusState.Programmatic);
+        if (ReferenceEquals(guide.Path, guide.Paths[0]) && guide.Index == 0)
+        {
+            PasswordForm.Visibility = Visibility.Visible;
+            ValidatePassword();
+            Master.Focus(FocusState.Programmatic);
+        }
+        else Advance.Focus(FocusState.Programmatic);
     }
 
     private void ShowPreview(object sender, RoutedEventArgs args)
