@@ -1,6 +1,7 @@
 import com.elviocard.security.Wlt1;
 import com.elviocard.security.PasswordWrappingKey;
 import com.elviocard.security.PasswordWrapper;
+import com.elviocard.security.RecordEnvelope;
 import com.elviocard.security.PasswordWrappingKey.Profile;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
@@ -66,14 +67,50 @@ public class VerifyWlt1 {
         } catch (AEADBadTagException expected) {}
     }
 
+    private static void record(String[] fields, byte[][] v) throws Exception {
+        UUID vault = UUID.fromString(fields[16]), object = UUID.fromString(fields[18]);
+        long epoch = Long.parseLong(fields[17]);
+        UUID revision = UUID.fromString(fields[19]);
+        var fixture = new RecordEnvelope(vault, epoch, object, revision, new UUID[0], v[4], v[6], v[7]);
+        if (!Arrays.equals(fixture.open(v[0]), v[8])) throw new AssertionError("Record fixture failed");
+        UUID[] parents = {revision};
+        var a = RecordEnvelope.seal(v[0], vault, epoch, object, parents, v[8]);
+        var b = RecordEnvelope.seal(v[0], vault, epoch, object, parents, v[8]);
+        if (a.revision.equals(b.revision) || Arrays.equals(a.nonce(), b.nonce()) ||
+                !Arrays.equals(a.open(v[0]), v[8])) throw new AssertionError("Record edit failed");
+        rejectRecord(a, new byte[32]);
+        rejectRecord(new RecordEnvelope(vault, epoch, object, a.revision, new UUID[0],
+                a.nonce(), a.ciphertext(), a.tag()), v[0]);
+        rejectRecord(new RecordEnvelope(vault, epoch, UUID.randomUUID(), a.revision, parents,
+                a.nonce(), a.ciphertext(), a.tag()), v[0]);
+        rejectRecord(new RecordEnvelope(vault, epoch, object, a.revision, parents,
+                a.nonce(), b.ciphertext(), a.tag()), v[0]);
+        rejectRecord(new RecordEnvelope(vault, epoch, object, a.revision, parents,
+                a.nonce(), a.ciphertext(), b.tag()), v[0]);
+        try {
+            RecordEnvelope.seal(v[0], vault, epoch, object, new UUID[]{revision, revision}, v[8]);
+            throw new AssertionError("Duplicate parents accepted");
+        } catch (IllegalArgumentException expected) {}
+        System.out.println("PASS: JVM record fixture, edits and authentication");
+    }
+
+    private static void rejectRecord(RecordEnvelope value, byte[] root) throws Exception {
+        try {
+            value.open(root);
+            throw new AssertionError("Unauthenticated record accepted");
+        } catch (AEADBadTagException expected) {}
+    }
+
     public static void main(String[] args) throws Exception {
         var input = new BufferedReader(new InputStreamReader(System.in));
-        password(input.readLine().split(" "));
+        String[] fields = input.readLine().split(" ");
+        password(fields);
         String line;
         int count = 0;
         while ((line = input.readLine()) != null) {
             byte[][] v = Arrays.stream(line.split(" ")).map(Base64.getUrlDecoder()::decode)
                 .toArray(byte[][]::new);
+            if (count == 0) record(fields, v);
             byte[] key = Wlt1.derive(v[0], v[1], v[2]);
             if (!Arrays.equals(key, v[3])) throw new AssertionError("Derived key mismatch");
             byte[] plain = Wlt1.open(key, v[4], v[5], v[6], v[7]);

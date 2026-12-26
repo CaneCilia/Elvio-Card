@@ -6,6 +6,7 @@ const load = name =>
   require('../../../../shared/crypto-test-vectors/' + name + '.json');
 const attachment = load('attachment-encryption');
 const password = load('password-wrapper');
+const record = load('record-encryption');
 const { kdf, vault_id, epoch, wrapper_id } = password.envelope;
 const sample = [
   Buffer.from(load('argon2id').passphrase).toString('base64url'),
@@ -24,10 +25,14 @@ const sample = [
   password.envelope.ciphertext,
   password.envelope.tag,
   password.plaintext,
+  record.envelope.vault_id,
+  record.envelope.epoch,
+  record.envelope.object_id,
+  record.envelope.revision_id,
 ].join(' ');
 const input =
   [
-    load('record-encryption'),
+    record,
     load('password-wrapper'),
     load('recovery-wrapper'),
     attachment.manifest,
@@ -111,6 +116,7 @@ try {
       native + 'android/com/elviocard/security/Wlt1.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
+      native + 'android/com/elviocard/security/RecordEnvelope.java',
       'VerifyWlt1.java',
     ]);
     run('java', ['-cp', dir + delimiter + jar, 'VerifyWlt1']);
