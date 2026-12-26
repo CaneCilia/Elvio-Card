@@ -18,11 +18,11 @@ public final class RecordCodec {
         if (!valid) throw new IllegalArgumentException("Invalid WLT1 record");
     }
 
-    private static String encode(byte[] data) {
+    static String encode(byte[] data) {
         return Base64.toBase64String(data).replace('+', '-').replace('/', '_').replace("=", "");
     }
 
-    private static byte[] decode(JsonObject obj, String name, int max) {
+    static byte[] decode(JsonObject obj, String name, int max) {
         String text = obj.get(name).getAsString();
         require(text.length() <= max && text.matches("[a-zA-Z0-9_-]+"));
         String padded = text.replace('-', '+').replace('_', '/');
@@ -50,7 +50,7 @@ public final class RecordCodec {
         return o.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static JsonObject parse(byte[] bytes) {
+    static JsonObject parse(byte[] bytes) {
         JsonReader reader = new JsonReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)));
         reader.setStrictness(Strictness.STRICT);
         reader.setNestingLimit(8);

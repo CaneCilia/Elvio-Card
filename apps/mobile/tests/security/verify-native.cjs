@@ -30,6 +30,7 @@ const sample = [
   record.envelope.object_id,
   record.envelope.revision_id,
   record.digest,
+  password.digest,
 ].join(' ');
 const input =
   [
@@ -133,6 +134,7 @@ try {
       native + 'android/com/elviocard/security/Wlt1.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
+      native + 'android/com/elviocard/security/PasswordWrapperCodec.java',
       native + 'android/com/elviocard/security/RecordEnvelope.java',
       native + 'android/com/elviocard/security/RecordCodec.java',
       'VerifyWlt1.java',
