@@ -125,3 +125,29 @@ foreach (var invalid in new[] {
     Reject(phrase, bad.RootElement);
 }
 Console.WriteLine("PASS WLT1 password wrapping key and profile validation");
+
+var fixture = new PasswordWrapper(envelope.GetProperty("vault_id").GetGuid(),
+    envelope.GetProperty("epoch").GetInt64(), envelope.GetProperty("wrapper_id").GetGuid(),
+    Bytes(profile, "salt"), Bytes(envelope, "nonce"), Bytes(envelope, "ciphertext"), Bytes(envelope, "tag"));
+if (!fixture.Unwrap(phrase).SequenceEqual(Bytes(wrapper.RootElement, "plaintext")))
+    throw new Exception("Wrong fixture root");
+var secret = PasswordWrapper.NewRoot();
+var first = PasswordWrapper.Wrap(secret, phrase, fixture.Vault, 1);
+var second = PasswordWrapper.Wrap(secret, phrase, fixture.Vault, 1);
+if (first.Wrapper == second.Wrapper || first.Salt.SequenceEqual(second.Salt) ||
+    first.Nonce.SequenceEqual(second.Nonce) || secret.SequenceEqual(PasswordWrapper.NewRoot()) ||
+    !first.Unwrap(phrase).SequenceEqual(secret) || !second.Unwrap(phrase).SequenceEqual(secret))
+    throw new Exception("Root wrapping or freshness failed");
+CryptographicOperations.ZeroMemory(secret);
+void RejectWrapper(PasswordWrapper value, string password)
+{
+    try { value.Unwrap(password); }
+    catch (AuthenticationTagMismatchException) { return; }
+    throw new Exception("Unauthenticated root accepted");
+}
+RejectWrapper(first, phrase + "x");
+RejectWrapper(first with { Epoch = 2 }, phrase);
+RejectWrapper(first with { Nonce = second.Nonce }, phrase);
+RejectWrapper(first with { Ciphertext = second.Ciphertext }, phrase);
+RejectWrapper(first with { Tag = second.Tag }, phrase);
+Console.WriteLine("PASS WLT1 password root wrapping, freshness and authentication");
