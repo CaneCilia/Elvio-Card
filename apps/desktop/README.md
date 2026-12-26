@@ -12,7 +12,9 @@ Use Escape or Close preview to dismiss the dashboard. Deactivating the window al
 
 The password wrapper checks reconstruct the HKDF context and authenticated header, recover the public fixture root and round-trip a fresh random root. PasswordWrapperCodec.Recover requires a trusted wrapper ID, record identity and encrypted record digest. The tests supply public fixture values.
 
-On Windows the test executable also creates a disposable empty SQLCipher vault under the current user's temporary directory. It checks current-user DPAPI protection, read-only verification and tamper rejection, then removes its synthetic files. The preview UI does not call this storage prototype. Interactive unlock and record persistence remain pending.
+On Windows the test executable creates a disposable SQLCipher vault under the current user's temporary directory. It checks DPAPI protection, record persistence, stale edits, deletion, rollback and tamper rejection, then removes its synthetic files. The preview UI does not call this storage prototype. Interactive unlock and automatic locking remain pending.
+
+Use SqlCipherDatabase.Unlock with an independently retained vault ID. Dispose the returned VaultSession to clear its root key and close the connection. Add and Edit accept canonical V1 JSON bytes. List returns active identities. Load returns plaintext owned by the caller, which must clear the buffer after use. Edit and Delete require the current identity. Reload after a stale revision error. Deletion retains encrypted history.
 
 RecordCodec.Open requires an independently supplied RecordIdentity. The local V1 codec checks exact canonical envelope bytes and validates authenticated plaintext against the bundled record schemas. Keep the original encrypted bytes if a newer payload version raises NotSupportedException. The codec does not authorize remote revisions.
 

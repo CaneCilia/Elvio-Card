@@ -27,7 +27,8 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [x] Verify canonical password wrappers and recovered keys against a trusted record checkpoint on Windows and the host JVM.
 - [x] Create and verify an empty Windows SQLCipher vault with a DPAPI-protected local checkpoint using synthetic data.
 - [ ] Verify the Swift checkpoint path and implement mobile protected storage.
-- [ ] Persist record edits and checkpoint rotation. Check interrupted writes, rollback, active journals, temporary files and logs for plaintext.
+- [x] Persist encrypted Windows record revisions and single-parent tombstones. Reject stale edits and roll back failed inserts.
+- [ ] Protect revision heads against rollback and rotate checkpoints. Test process interruption, active journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
 - [ ] Test interoperability, wrong passwords, tampered records, interrupted writes and recovery failures.
@@ -41,7 +42,7 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all fourteen checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all seventeen checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
 
 Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry.
 
@@ -51,7 +52,7 @@ Read serialized local records through RecordCodec. Supply the expected vault, ep
 
 Validation runs before sealing and after authenticated decryption. The native validators implement the subset of schema rules used by the five bundled V1 record types. Review them when the contracts change. Native date and URI handling may differ around edge cases. A newer authenticated payload version must stay opaque. Preserve the original encrypted bytes on an unsupported-version error and do not replace the record.
 
-These record checks do not cover tombstones, attachments, payment-content detection, remote signature authorization or persistence. Continue using synthetic data.
+Attachments, payment-content detection and remote signature authorization remain outside these record checks. Continue using synthetic data.
 
 ## Password wrapper verification
 
@@ -67,7 +68,13 @@ The Windows library uses a separate local confirmation value for an empty vault.
 
 Current-user DPAPI protects an independent database key, the vault and wrapper IDs, confirmation value and wrapper digest. SQLCipher stores the initial epoch, versions, digest and canonical password wrapper. Creation writes a transaction in a sibling staging folder, verifies the closed database by reopening it, then renames the folder without replacing existing data. The caller supplies a private parent directory and must retain the expected vault ID independently.
 
-The Windows test verified password rejection, refusal to overwrite, an unkeyed read failure, missing files, altered database and DPAPI bytes, and absence of sample plaintext markers in the two closed files. It found no remaining journal after clean close. Live journal inspection, crash recovery, simultaneous writers, full directory rollback, credential rotation, dependency review and cross-user testing remain open. The prototype creates no user records or unlocked session.
+The Windows test verified password rejection, refusal to overwrite, an unkeyed read failure, missing files, altered database and DPAPI bytes, and absence of sample plaintext markers in the two closed files. It found no remaining journal after clean close. Live journal inspection, crash recovery, full directory rollback, credential rotation, dependency review and cross-user testing remain open.
+
+## Windows record storage
+
+The first writable unlock upgrades an empty prototype database to SQLite user version 1 in a transaction. Each write appends an immutable encrypted revision. A current revision has no successor. Each edit and deletion checks the expected revision and authenticates its bytes and parent inside an immediate transaction. The single-writer history model allows one successor per parent. It does not implement synchronization or merge conflicts.
+
+Deletion hides a record using an authenticated single-parent tombstone. Encrypted history remains on disk with no automatic purge. Two open sessions were tested with interleaved edits, stale writes, deletion and reopening. An injected SQL failure after insertion rolled back the change. A substituted envelope failed authentication and identity checks before use. These tests do not simulate power loss or prove freshness if an entire valid older history is restored.
 
 Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. Never persist plaintext roots.
 
