@@ -130,9 +130,19 @@ public static class SqlCipherDatabase
     public static VaultSession Unlock(string directory, Guid expectedVault, string password) =>
         Authenticate(directory, expectedVault, password, true);
 
-    private static VaultSession Authenticate(string directory, Guid expectedVault, string password, bool writable)
+    internal static Guid LocalVaultId(string folder)
     {
-        var folder = Path.GetFullPath(directory);
+        var anchor = ReadAnchor(folder);
+        try
+        {
+            if (anchor.Length != 128) throw new InvalidDataException();
+            return new Guid(anchor.AsSpan(32, 16), true);
+        }
+        finally { CryptographicOperations.ZeroMemory(anchor); }
+    }
+
+    private static byte[] ReadAnchor(string folder)
+    {
         byte[] blob;
         using (var file = File.OpenRead(Path.Combine(folder, Anchor)))
         {
@@ -140,7 +150,13 @@ public static class SqlCipherDatabase
             blob = new byte[(int)file.Length];
             file.ReadExactly(blob);
         }
-        var anchor = ProtectedData.Unprotect(blob, Purpose, DataProtectionScope.CurrentUser);
+        return ProtectedData.Unprotect(blob, Purpose, DataProtectionScope.CurrentUser);
+    }
+
+    private static VaultSession Authenticate(string directory, Guid expectedVault, string password, bool writable)
+    {
+        var folder = Path.GetFullPath(directory);
+        var anchor = ReadAnchor(folder);
         try
         {
             if (anchor.Length != 128 || new Guid(anchor.AsSpan(32, 16), true) != expectedVault)

@@ -125,6 +125,36 @@ static class WindowsStorageTests
             Fails<SqliteException>(() => SqlCipherDatabase.Verify(folder, id, phrase));
             if (File.Exists(dbPath)) throw new Exception("Verification recreated missing database");
             Console.WriteLine("PASS Windows SQLCipher creation, DPAPI reopen, wrong password and tamper rejection");
+            var notesPath = Path.Combine(temp.FullName, "notes");
+            const string title = "Synthetic \"trip\" 🔒";
+            const string body = "First line\r\ncafé\\folder\t<demo> & /";
+            try
+            {
+                using (var notes = LocalNotes.Open(notesPath, phrase, phrase))
+                {
+                    Fails<ArgumentException>(() => notes.Save(null, " ", body));
+                    Fails<ArgumentException>(() => notes.Save(null, title, new string('x', 8193)));
+                    notes.Save(null, title, body);
+                }
+                using var unlocked = LocalNotes.Open(notesPath, phrase);
+                var item = unlocked.List().Single();
+                if (item.Title != title || unlocked.Body(item) != body) throw new Exception("Note round trip failed");
+                unlocked.Save(item, "Edited", "Updated");
+                item = unlocked.List().Single();
+                if (unlocked.Body(item) != "Updated") throw new Exception("Note edit failed");
+                unlocked.Delete(item);
+                if (unlocked.List().Length != 0) throw new Exception("Note delete failed");
+                Console.WriteLine("PASS local notes creation, reopen, Unicode, edit and deletion");
+            }
+            finally
+            {
+                if (Directory.Exists(notesPath))
+                {
+                    File.Delete(Path.Combine(notesPath, "vault.db"));
+                    File.Delete(Path.Combine(notesPath, "local.dpapi"));
+                    Directory.Delete(notesPath);
+                }
+            }
         }
         finally
         {
