@@ -22,7 +22,9 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [ ] Verify root wrapping on Apple platforms and Android devices.
 - [x] Encrypt and authenticate in-memory V1 record bytes using the WLT1 payload profile on Windows and the host JVM.
 - [ ] Verify record encryption on Apple platforms and Android devices.
-- [ ] Add strict serialized envelope decoding, canonical payload validation and expected record identity checks before storage integration.
+- [x] Verify canonical local record envelopes, payload schemas and expected identities on Windows and the host JVM.
+- [ ] Run the Swift codec checks on macOS and verify schema packaging on both mobile platforms.
+- [ ] Validate serialized password wrappers and bind recovered keys to authenticated vault state.
 - [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
@@ -37,9 +39,17 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all ten checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all eleven checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
 
-Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry. The APIs do not parse payload schemas, authorize remote revisions or persist data.
+Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry.
+
+## Local record validation
+
+Read serialized local records through RecordCodec. Supply the expected vault, epoch, object and revision from trusted state independently of the incoming bytes. Both Windows and the host JVM reproduced the fixture SHA-256 digest and rejected substituted identities, duplicate keys, noncanonical JSON and invalid fields. The host tests used Gson 2.13.2. Swift compilation and device checks remain pending.
+
+Validation runs before sealing and after authenticated decryption. The native validators implement the subset of schema rules used by the five bundled V1 record types. Review them when the contracts change. Native date and URI handling may differ around edge cases. A newer authenticated payload version must stay opaque. Preserve the original encrypted bytes on an unsupported-version error and do not replace the record.
+
+These checks do not cover password wrapper decoding, tombstones, attachments, payment-content detection, remote signature authorization or persistence. Continue using synthetic data.
 
 Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. These APIs use typed fields in memory. Before unlocking, validate the serialized envelope and verify the recovered root against authenticated vault state. Never persist plaintext roots.
 
