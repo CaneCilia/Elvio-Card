@@ -24,7 +24,8 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [ ] Verify record encryption on Apple platforms and Android devices.
 - [x] Verify canonical local record envelopes, payload schemas and expected identities on Windows and the host JVM.
 - [ ] Run the Swift codec checks on macOS and verify schema packaging on both mobile platforms.
-- [ ] Validate serialized password wrappers and bind recovered keys to authenticated vault state.
+- [x] Verify canonical password wrappers and recovered keys against a trusted record checkpoint on Windows and the host JVM.
+- [ ] Verify the Swift checkpoint path, define empty-vault verification and protect checkpoint persistence and rotation.
 - [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
@@ -39,7 +40,7 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all eleven checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all twelve checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
 
 Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry.
 
@@ -49,11 +50,19 @@ Read serialized local records through RecordCodec. Supply the expected vault, ep
 
 Validation runs before sealing and after authenticated decryption. The native validators implement the subset of schema rules used by the five bundled V1 record types. Review them when the contracts change. Native date and URI handling may differ around edge cases. A newer authenticated payload version must stay opaque. Preserve the original encrypted bytes on an unsupported-version error and do not replace the record.
 
-These checks do not cover password wrapper decoding, tombstones, attachments, payment-content detection, remote signature authorization or persistence. Continue using synthetic data.
+These record checks do not cover tombstones, attachments, payment-content detection, remote signature authorization or persistence. Continue using synthetic data.
 
-Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. These APIs use typed fields in memory. Before unlocking, validate the serialized envelope and verify the recovered root against authenticated vault state. Never persist plaintext roots.
+## Password wrapper verification
 
-The [mobile runner](../../apps/mobile/README.md) passed the password derivation and rejection checks plus six envelope checks on Zulu JDK 17.0.21.1 with bcprov-jdk18on 1.87. Device performance and dependency review remain pending. Both mobile libraries accept typed profile fields. A strict wrapper decoder must reject duplicate or unknown fields and noncanonical encodings before invoking them.
+PasswordWrapperCodec checks the canonical serialized wrapper against the expected vault ID, epoch, wrapper ID and fixed profile before invoking Argon2. Windows and the host JVM reproduced the wrapper fixture digest and rejected changed parameters, untrusted record digests and a valid wrapper containing an unrelated root. The Swift checks await Apple tooling.
+
+Use an independently trusted record identity and SHA-256 digest of its canonical encrypted envelope. The codec verifies the digest, authenticates the record under the recovered root and validates its payload before returning the key. The caller owns the returned key. Clear mutable key bytes after use. Direct wrapper unwrapping alone does not establish vault identity.
+
+This in-memory check depends on a previously trusted record. Never obtain the expected checkpoint from the same unverified input. Missing checkpoints and empty vaults cannot use this path. Keep unlock disabled until protected checkpoint creation, atomic updates, deletion handling and rollback checks are implemented.
+
+Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. Never persist plaintext roots.
+
+The [mobile runner](../../apps/mobile/README.md) passed the password derivation and rejection checks plus six envelope checks on Zulu JDK 17.0.21.1 with bcprov-jdk18on 1.87. Device performance and dependency review remain pending.
 
 The master password branch builds on the onboarding branch from PR #2. Use invented examples only. Both clients normalize to NFC, count Unicode code points, enforce the 1,024-byte UTF-8 limit and compare without trimming. The shared sample denylist is deliberately small. Length feedback does not measure resistance to guessing.
 
