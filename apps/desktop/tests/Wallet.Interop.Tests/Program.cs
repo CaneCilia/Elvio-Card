@@ -226,3 +226,31 @@ foreach (var (kind, fields) in new[] {
     ("ticket", """{"category":"flight","event_start":"2030-01-01T12:00:00Z","issuer":"Demo"}""") })
     SealText($$"""{"archived":false,"attachment_refs":[],"fields":{{fields}},"payload_schema":1,"record_type":"{{kind}}","title":"🔒"}""");
 Console.WriteLine("PASS canonical record codec, identity binding and V1 payload schemas");
+
+var wrapped = PasswordWrapperCodec.Encode(fixture);
+var digest = Bytes(vector, "digest");
+byte[] Recover(byte[] candidate, Guid expectedId, string password) =>
+    PasswordWrapperCodec.Recover(candidate, password, expectedId, identity, digest, wire);
+if (!SHA256.HashData(wrapped).SequenceEqual(Bytes(wrapper.RootElement, "digest")) ||
+    !Recover(wrapped, fixture.Wrapper, phrase).SequenceEqual(recordRoot))
+    throw new Exception("Password wrapper fixture mismatch");
+var fresh = PasswordWrapper.Wrap(recordRoot, phrase, identity.Vault, identity.Epoch);
+if (!Recover(PasswordWrapperCodec.Encode(fresh), fresh.Wrapper, phrase).SequenceEqual(recordRoot))
+    throw new Exception("New password wrapper failed");
+var wrapperText = utf8.GetString(wrapped);
+foreach (var bad in new[] { wrapperText + " ", wrapperText.Insert(1, "\"v\":1,"),
+    wrapperText.Insert(1, "\"extra\":0,"), wrapperText.Replace("65536", "65537"),
+    wrapperText.Replace("argon2id", "argon2i"), wrapperText.Replace("password", "recovery"),
+    wrapperText.Replace("\"v\":1", "\"v\":2"), wrapperText.Replace("ICEi", "ICE=") })
+    Invalid(() => Recover(utf8.GetBytes(bad), fixture.Wrapper, phrase));
+Invalid(() => Recover(wrapped, fresh.Wrapper, phrase));
+Invalid(() => PasswordWrapperCodec.Recover(wrapped, phrase, fixture.Wrapper, identity, new byte[32], wire));
+Invalid(() => PasswordWrapperCodec.Recover(wrapped, phrase, fixture.Wrapper, identity, digest, []));
+Invalid(() => PasswordWrapperCodec.Recover(wrapped, phrase, fixture.Wrapper,
+    identity with { Revision = Guid.NewGuid() }, digest, wire));
+try { Recover(wrapped, fixture.Wrapper, phrase + "x"); throw new Exception("Wrong password accepted"); }
+catch (AuthenticationTagMismatchException) { }
+try { Recover(PasswordWrapperCodec.Encode(first), first.Wrapper, phrase);
+    throw new Exception("Valid wrapper with unrelated root accepted"); }
+catch (AuthenticationTagMismatchException) { }
+Console.WriteLine("PASS canonical password wrapper and trusted record verification");
