@@ -70,10 +70,56 @@ func checkPassword(_ fields: [Substring]) throws {
     print("PASS: Swift root wrapping, freshness and authentication")
 }
 
-try checkPassword(readLine()!.split(separator: " "))
+func checkRecord(_ fields: [Substring], _ v: [Data]) throws {
+    typealias Record = Wlt1.RecordEnvelope
+    let root = SymmetricKey(data: v[0])
+    let fixture = Record(vault: UUID(uuidString: String(fields[16]))!, epoch: Int64(fields[17])!,
+        object: UUID(uuidString: String(fields[18]))!, revision: UUID(uuidString: String(fields[19]))!,
+        parents: [], nonce: v[4], ciphertext: v[6], tag: v[7])
+    let plain = try fixture.open(root)
+    precondition(plain == v[8])
+    func edit() throws -> Record {
+        try Record.seal(plain, root: root, vault: fixture.vault, epoch: fixture.epoch,
+                        object: fixture.object, parents: [fixture.revision])
+    }
+    let a = try edit()
+    let b = try edit()
+    let opened = try a.open(root)
+    precondition(opened == plain && a.revision != b.revision && a.nonce != b.nonce)
+    func reject(_ value: Record, _ key: SymmetricKey) throws {
+        do {
+            _ = try value.open(key)
+            fatalError("Unauthenticated record accepted")
+        } catch CryptoKitError.authenticationFailure {}
+    }
+    try reject(a, SymmetricKey(size: .bits256))
+    var changed = a
+    changed.parents = []
+    try reject(changed, root)
+    changed = a
+    changed.object = UUID()
+    try reject(changed, root)
+    changed = a
+    changed.ciphertext[0] ^= 1
+    try reject(changed, root)
+    changed = a
+    changed.tag[0] ^= 1
+    try reject(changed, root)
+    changed = a
+    changed.parents = [fixture.revision, fixture.revision]
+    do {
+        _ = try changed.open(root)
+        fatalError("Duplicate parents accepted")
+    } catch Wlt1.Failure.invalidInput {}
+    print("PASS: Swift record fixture, edits and authentication")
+}
+
+let fields = readLine()!.split(separator: " ")
+try checkPassword(fields)
 var count = 0
 while let line = readLine() {
     var v = line.split(separator: " ").map(decode)
+    if count == 0 { try checkRecord(fields, v) }
     let key = try Wlt1.derive(v[0], vaultId: v[1], info: v[2])
     precondition(key == SymmetricKey(data: v[3]))
     let plain = try Wlt1.open(key, nonce: v[4], aad: v[5], ciphertext: v[6], tag: v[7])
