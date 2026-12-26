@@ -62,6 +62,7 @@ enum Wlt1 {
         static func seal(_ payload: Data, root: SymmetricKey, vault: UUID, epoch: Int64,
                          object: UUID, parents: [UUID]) throws -> RecordEnvelope {
             guard (1...1048576).contains(payload.count) else { throw Failure.invalidInput }
+            try RecordCodec.validate(payload)
             let nonce = AES.GCM.Nonce()
             var result = RecordEnvelope(vault: vault, epoch: epoch, object: object,
                 revision: UUID(), parents: parents, nonce: nonce.withUnsafeBytes { Data($0) },
@@ -75,7 +76,14 @@ enum Wlt1 {
 
         func open(_ root: SymmetricKey) throws -> Data {
             let (key, aad) = try prepare(root)
-            return try Wlt1.open(key, nonce: nonce, aad: aad, ciphertext: ciphertext, tag: tag)
+            var payload = try Wlt1.open(key, nonce: nonce, aad: aad, ciphertext: ciphertext, tag: tag)
+            do {
+                try RecordCodec.validate(payload)
+                return payload
+            } catch {
+                payload.resetBytes(in: 0..<payload.count)
+                throw error
+            }
         }
     }
 

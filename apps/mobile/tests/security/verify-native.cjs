@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { cpSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, delimiter, resolve } = require('node:path');
 const load = name =>
@@ -65,6 +65,13 @@ try {
   const native = '../../native/wallet-security/';
   if (process.argv.includes('--swift')) {
     const binary = join(dir, 'verify');
+    cpSync(
+      resolve(__dirname, '../../../../shared/contracts/schemas'),
+      join(dir, 'schemas'),
+      {
+        recursive: true,
+      },
+    );
     const source = resolve(
       process.env.ARGON2_SOURCE ||
         join(__dirname, '../../ios/Pods/WalletArgon2'),
@@ -99,6 +106,7 @@ try {
       '-I',
       dir,
       native + 'ios/Wlt1.swift',
+      native + 'ios/RecordCodec.swift',
       'main.swift',
       ...objects,
       '-o',
@@ -108,7 +116,8 @@ try {
   } else {
     if (!process.env.BCPROV_JAR)
       throw new Error('Set BCPROV_JAR to bcprov-jdk18on-1.87.jar');
-    if (!process.env.GSON_JAR) throw new Error('Set GSON_JAR to gson-2.13.2.jar');
+    if (!process.env.GSON_JAR)
+      throw new Error('Set GSON_JAR to gson-2.13.2.jar');
     const jar = [
       resolve(process.env.BCPROV_JAR),
       resolve(process.env.GSON_JAR),

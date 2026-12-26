@@ -78,6 +78,39 @@ func checkRecord(_ fields: [Substring], _ v: [Data]) throws {
         parents: [], nonce: v[4], ciphertext: v[6], tag: v[7])
     let plain = try fixture.open(root)
     precondition(plain == v[8])
+    let wire = try RecordCodec.encode(fixture)
+    precondition(Data(SHA256.hash(data: wire)) == decode(fields[20]))
+    func read(_ data: Data, _ id: UUID) throws -> Data {
+        try RecordCodec.open(data, root: root, vault: fixture.vault, epoch: fixture.epoch,
+                             object: fixture.object, revision: id)
+    }
+    let decoded = try read(wire, fixture.revision)
+    precondition(decoded == plain)
+    do {
+        _ = try read(wire, UUID())
+        fatalError("Accepted substituted record")
+    } catch RecordCodec.Failure.invalid {}
+    let json = String(decoding: wire, as: UTF8.self)
+    for invalid in [json + " ", "{\"v\":1," + String(json.dropFirst()),
+                    json.replacingOccurrences(of: "record", with: "manifest"),
+                    json.replacingOccurrences(of: "null", with: "0"),
+                    json.replacingOccurrences(of: "\"v\":1", with: "\"v\":2")] {
+        do {
+            _ = try read(Data(invalid.utf8), fixture.revision)
+            fatalError("Invalid wire accepted")
+        } catch RecordCodec.Failure.invalid {}
+    }
+    let text = String(decoding: plain, as: UTF8.self)
+    for invalid in [text + "\n", text.replacingOccurrences(of: "notes", with: "pin"),
+                    text.replacingOccurrences(of: "café", with: "caf\\u00e9"),
+                    text.replacingOccurrences(of: "false", with: "0"),
+                    "{\"archived\":false," + String(text.dropFirst())] {
+        do {
+            try RecordCodec.validate(Data(invalid.utf8))
+            fatalError("Invalid payload accepted")
+        } catch RecordCodec.Failure.invalid {}
+    }
+    print("PASS: Swift canonical codec, identity and payload rejection")
     func edit() throws -> Record {
         try Record.seal(plain, root: root, vault: fixture.vault, epoch: fixture.epoch,
                         object: fixture.object, parents: [fixture.revision])
