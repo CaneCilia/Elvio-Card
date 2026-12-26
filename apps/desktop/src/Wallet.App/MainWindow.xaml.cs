@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeVault();
         Create.Content = guide.Paths[0].Title;
         Restore.Content = guide.Paths[1].Title;
         Welcome.KeyDown += (_, e) =>
@@ -33,6 +34,7 @@ public sealed partial class MainWindow : Window
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated)
             {
+                LockVault();
                 guide.Reset();
                 RenderGuide(false);
                 HidePreview();
