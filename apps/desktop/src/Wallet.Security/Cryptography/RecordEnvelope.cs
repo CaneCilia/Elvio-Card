@@ -10,7 +10,7 @@ public sealed record RecordEnvelope(Guid Vault, long Epoch, Guid ObjectId, Guid 
 {
     private static bool Valid(Guid id) => id.Version == 4 && id.Variant is >= 8 and <= 11;
 
-    private (byte[] Key, byte[] Aad) Prepare(byte[] root)
+    internal void Validate()
     {
         if (!Valid(Vault) || !Valid(ObjectId) || !Valid(Revision) ||
             Epoch is < 1 or > 9007199254740991 || Parents.Length > 2 ||
@@ -18,6 +18,11 @@ public sealed record RecordEnvelope(Guid Vault, long Epoch, Guid ObjectId, Guid 
             (Parents.Length == 2 && Parents[0].CompareTo(Parents[1]) >= 0) ||
             Nonce.Length != 12 || Tag.Length != 16 || Ciphertext.Length is < 1 or > 1048576)
             throw new ArgumentException("Invalid WLT1 record.");
+    }
+
+    private (byte[] Key, byte[] Aad) Prepare(byte[] root)
+    {
+        Validate();
         var info = JsonSerializer.SerializeToUtf8Bytes(new object?[] {
             "Wallet/WLT1/payload", "record", Epoch, ObjectId, Revision, null
         });
@@ -34,6 +39,7 @@ public sealed record RecordEnvelope(Guid Vault, long Epoch, Guid ObjectId, Guid 
     {
         if (payload.Length is < 1 or > 1048576 || parents.Length > 2)
             throw new ArgumentException("Invalid record size or parent count.");
+        RecordPayload.Validate(payload);
         var result = new RecordEnvelope(vault, epoch, objectId, Guid.NewGuid(), [.. parents],
             RandomNumberGenerator.GetBytes(12), new byte[payload.Length], new byte[16]);
         var (key, aad) = result.Prepare(root);
@@ -49,7 +55,12 @@ public sealed record RecordEnvelope(Guid Vault, long Epoch, Guid ObjectId, Guid 
     public byte[] Open(byte[] root)
     {
         var (key, aad) = Prepare(root);
-        try { return AesGcmEncryption.Open(key, Nonce, aad, Ciphertext, Tag); }
+        try
+        {
+            var bytes = AesGcmEncryption.Open(key, Nonce, aad, Ciphertext, Tag);
+            try { RecordPayload.Validate(bytes); return bytes; }
+            catch { CryptographicOperations.ZeroMemory(bytes); throw; }
+        }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 }

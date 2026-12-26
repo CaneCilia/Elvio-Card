@@ -184,3 +184,45 @@ try { (edit with { Parents = [fixture.Vault, fixture.Vault] }).Open(recordRoot);
     throw new Exception("Duplicate parents accepted"); }
 catch (ArgumentException) { }
 Console.WriteLine("PASS WLT1 record fixture, edits and authentication");
+
+var identity = new RecordIdentity(sampleRecord.Vault, sampleRecord.Epoch, sampleRecord.ObjectId, sampleRecord.Revision);
+var wire = RecordCodec.Encode(sampleRecord);
+if (!RecordCodec.Open(wire, identity, recordRoot).SequenceEqual(payload) ||
+    !SHA256.HashData(wire).SequenceEqual(Bytes(vector, "digest")))
+    throw new Exception("Record serialization mismatch");
+static void Invalid(Action check)
+{
+    try { check(); }
+    catch (InvalidDataException) { return; }
+    throw new Exception("Accepted invalid record data");
+}
+foreach (var wrong in new[] { identity with { Vault = Guid.NewGuid() }, identity with { Epoch = 2 },
+    identity with { ObjectId = Guid.NewGuid() }, identity with { Revision = Guid.NewGuid() } })
+    Invalid(() => RecordCodec.Open(wire, wrong, recordRoot));
+var utf8 = System.Text.Encoding.UTF8;
+var json = utf8.GetString(wire);
+foreach (var bad in new[] { json + " ", json.Insert(1, "\"v\":1,"), json.Insert(1, "\"other\":0,"),
+    json.Replace("\"v\":1", "\"v\":2"), json.Replace("\"epoch\":1", "\"epoch\":1.0"),
+    json.Replace("record", "manifest"), json.Replace("null", "0"),
+    json.Replace("BAQEBAQEBAQEBAQE", "BAQEBAQEBAQEBAQE="),
+    json.Replace(identity.Vault.ToString(), identity.Vault.ToString().ToUpperInvariant()),
+    json.Replace("SHA256", "SHA512"), json.Replace("L6Cs", "L6+s") })
+    Invalid(() => RecordCodec.Open(utf8.GetBytes(bad), identity, recordRoot));
+var original = utf8.GetString(payload);
+void SealText(string text) => RecordEnvelope.Seal(recordRoot, identity.Vault, 1,
+    identity.ObjectId, [], utf8.GetBytes(text));
+foreach (var bad in new[] { original + "\n", original.Insert(1, "\"archived\":false,"),
+    original.Replace("café", @"caf\u00e9"), original.Replace("Demo", @"Demo\/"),
+    original.Replace("false,", "false, "), original.Replace("false", "0"),
+    original.Replace("\"notes\"", "\"pin\""), original.Replace("schema\":1", "schema\":1e0"),
+    original.Replace("\"archived\":false,\"attachment_refs\":[]", "\"attachment_refs\":[],\"archived\":false") })
+    Invalid(() => SealText(bad));
+try { SealText(original.Replace("schema\":1", "schema\":2")); throw new Exception("Accepted V2"); }
+catch (NotSupportedException) { }
+foreach (var (kind, fields) in new[] {
+    ("payment_reference", """{"expiry_month":12,"expiry_year":2030,"issuer":"Demo","last4":"0123"}"""),
+    ("document", """{"category":"Demo"}"""),
+    ("identity", """{"document_type":"ID","holder":"Demo","issuer":"Demo"}"""),
+    ("ticket", """{"category":"flight","event_start":"2030-01-01T12:00:00Z","issuer":"Demo"}""") })
+    SealText($$"""{"archived":false,"attachment_refs":[],"fields":{{fields}},"payload_schema":1,"record_type":"{{kind}}","title":"🔒"}""");
+Console.WriteLine("PASS canonical record codec, identity binding and V1 payload schemas");

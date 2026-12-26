@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <EmbeddedResource Include="../../../../shared/contracts/schemas/*.schema.json"
+                      LogicalName="Wallet.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
