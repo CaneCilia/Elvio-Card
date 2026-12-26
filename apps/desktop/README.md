@@ -8,11 +8,27 @@ dotnet run --project tests/Wallet.Interop.Tests
 dotnet run --project src/Wallet.App
 ```
 
-Use Escape or Close preview to dismiss the dashboard. Deactivating the window also dismisses it. Wallet.Application embeds the fictional catalog and filters it in memory. Only the test executable copies public cryptographic fixtures.
+To produce a self-contained Windows x64 folder from `apps/desktop`, run
+
+```powershell
+dotnet publish src/Wallet.App -c Release -r win-x64 -p:Platform=x64 --self-contained true -p:PublishReadyToRun=false -p:PublishTrimmed=false -o bin/ElvioCard
+```
+
+Launch `bin/ElvioCard/Wallet.App.exe` and keep all files in its folder together.
+
+## Test the notes vault
+
+Choose **Create test vault** and enter a made-up password of at least 15 characters twice. Add a fictional note, save it and select its title to edit it. Deletion requires confirmation and leaves encrypted history in the database. **Lock** or Escape closes the session. Choose **Unlock test vault** to reopen it. Unsaved changes are discarded when the window loses focus or after two minutes of inactivity.
+
+The app keeps one test vault in `%LOCALAPPDATA%\ElvioCard\TestNotes-v1`. Both the SQLCipher database and the current-user DPAPI file are required. The app reads the vault ID from the local DPAPI file. It cannot detect replacement of the entire directory with an older valid copy. There is no password reset, backup or recovery. Keep real data out of this prototype.
+
+The walkthroughs and **View samples** are independent of the notes vault. Use Escape or Close preview to dismiss the dashboard. Wallet.Application embeds the fictional catalog and filters it in memory. Only the test executable copies public cryptographic fixtures.
+
+## Verification
 
 The password wrapper checks reconstruct the HKDF context and authenticated header, recover the public fixture root and round-trip a fresh random root. PasswordWrapperCodec.Recover requires a trusted wrapper ID, record identity and encrypted record digest. The tests supply public fixture values.
 
-On Windows the test executable creates a disposable SQLCipher vault under the current user's temporary directory. It checks DPAPI protection, record persistence, stale edits, deletion, rollback and tamper rejection, then removes its synthetic files. The preview UI does not call this storage prototype. Interactive unlock and automatic locking remain pending.
+On Windows the test executable creates disposable SQLCipher vaults under the current user's temporary directory. It checks DPAPI protection, record persistence, stale edits, deletion, rollback, tamper rejection and Unicode note editing, then removes its synthetic files.
 
 Use SqlCipherDatabase.Unlock with an independently retained vault ID. Dispose the returned VaultSession to clear its root key and close the connection. Add and Edit accept canonical V1 JSON bytes. List returns active identities. Load returns plaintext owned by the caller, which must clear the buffer after use. Edit and Delete require the current identity. Reload after a stale revision error. Deletion retains encrypted history.
 

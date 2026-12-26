@@ -1,6 +1,6 @@
 # Phase 2 - Local secure vault
 
-**Status** - Both previews validate sample passwords. Windows, Android and iOS have password derivation, root wrapping and record encryption code independent of the UI. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
+**Status** - Windows supports a local test vault for encrypted fictional notes. The mobile UI uses sample data. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
 
 Build an offline vault that users can create, unlock, lock and recover without a cloud account. Use synthetic data until independent security review is complete. Defer platform installation, signing profiles and environment configuration.
 
@@ -29,7 +29,8 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [ ] Verify the Swift checkpoint path and implement mobile protected storage.
 - [x] Persist encrypted Windows record revisions and single-parent tombstones. Reject stale edits and roll back failed inserts.
 - [ ] Protect revision heads against rollback and rotate checkpoints. Test process interruption, active journals, temporary files and logs for plaintext.
-- [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
+- [x] Connect Windows test notes to creation, password unlock, editing, deletion and manual and idle locking.
+- [ ] Test Windows deactivation, suspend, user switching and lock during pending operations. Implement mobile lifecycle locking.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
 - [ ] Test interoperability, wrong passwords, tampered records, interrupted writes and recovery failures.
 
@@ -42,7 +43,9 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all seventeen checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all eighteen checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+
+Windows UI Automation exercised the Debug app with temporary synthetic vaults. Creation, save, edit, manual lock, two-minute idle lock, unlock and confirmed deletion passed. The self-contained x64 release opened the welcome and sample screens. The notes editor uses a dedicated document format. Other record types, backup and recovery remain unavailable in the UI.
 
 Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry.
 
