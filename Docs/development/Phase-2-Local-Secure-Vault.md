@@ -25,8 +25,9 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [x] Verify canonical local record envelopes, payload schemas and expected identities on Windows and the host JVM.
 - [ ] Run the Swift codec checks on macOS and verify schema packaging on both mobile platforms.
 - [x] Verify canonical password wrappers and recovered keys against a trusted record checkpoint on Windows and the host JVM.
-- [ ] Verify the Swift checkpoint path, define empty-vault verification and protect checkpoint persistence and rotation.
-- [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
+- [x] Create and verify an empty Windows SQLCipher vault with a DPAPI-protected local checkpoint using synthetic data.
+- [ ] Verify the Swift checkpoint path and implement mobile protected storage.
+- [ ] Persist record edits and checkpoint rotation. Check interrupted writes, rollback, active journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
 - [ ] Test interoperability, wrong passwords, tampered records, interrupted writes and recovery failures.
@@ -40,7 +41,7 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all twelve checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all fourteen checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
 
 Windows and the host JVM opened the shared record fixture from typed fields and the epoch root. Both sealed fresh edits, rejected duplicate parents and detected a wrong root, changed parent list, substituted object ID, altered ciphertext and altered tag. The record APIs take canonical bytes and generate a new revision UUID and nonce on every seal. Reuse the existing sealed envelope for a retry.
 
@@ -58,7 +59,15 @@ PasswordWrapperCodec checks the canonical serialized wrapper against the expecte
 
 Use an independently trusted record identity and SHA-256 digest of its canonical encrypted envelope. The codec verifies the digest, authenticates the record under the recovered root and validates its payload before returning the key. The caller owns the returned key. Clear mutable key bytes after use. Direct wrapper unwrapping alone does not establish vault identity.
 
-This in-memory check depends on a previously trusted record. Never obtain the expected checkpoint from the same unverified input. Missing checkpoints and empty vaults cannot use this path. Keep unlock disabled until protected checkpoint creation, atomic updates, deletion handling and rollback checks are implemented.
+This in-memory check depends on a previously trusted record. Never obtain the expected checkpoint from the same unverified input. Missing checkpoints and empty vaults cannot use this path.
+
+## Empty Windows vault prototype
+
+The Windows library uses a separate local confirmation value for an empty vault. It hashes 32 bytes derived with HKDF-SHA-256 from the root, network-order vault UUID salt and canonical context `["Wallet/local/root-check/v1",epoch,wrapper_id]`. This local design requires review and does not change the portable WLT1 format.
+
+Current-user DPAPI protects an independent database key, the vault and wrapper IDs, confirmation value and wrapper digest. SQLCipher stores the initial epoch, versions, digest and canonical password wrapper. Creation writes a transaction in a sibling staging folder, verifies the closed database by reopening it, then renames the folder without replacing existing data. The caller supplies a private parent directory and must retain the expected vault ID independently.
+
+The Windows test verified password rejection, refusal to overwrite, an unkeyed read failure, missing files, altered database and DPAPI bytes, and absence of sample plaintext markers in the two closed files. It found no remaining journal after clean close. Live journal inspection, crash recovery, simultaneous writers, full directory rollback, credential rotation, dependency review and cross-user testing remain open. The prototype creates no user records or unlocked session.
 
 Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. Never persist plaintext roots.
 
