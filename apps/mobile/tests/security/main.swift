@@ -38,6 +38,36 @@ func checkPassword(_ fields: [Substring]) throws {
         fatalError("Accepted unsupported profile")
     } catch Wlt1.Failure.invalidInput {}
     print("PASS: Swift password derivation and rejection checks")
+    typealias Wrapper = Wlt1.PasswordWrapper
+    let fixture = Wrapper(vault: vault, epoch: epoch, wrapper: wrapper, salt: profile.salt,
+                          nonce: decode(fields[12]), ciphertext: decode(fields[13]), tag: decode(fields[14]))
+    let recovered = try fixture.unwrap(phrase)
+    precondition(recovered == SymmetricKey(data: decode(fields[15])))
+    let root = Wrapper.newRoot()
+    let a = try Wrapper.wrap(root, password: phrase, vault: vault, epoch: epoch)
+    let b = try Wrapper.wrap(root, password: phrase, vault: vault, epoch: epoch)
+    let first = try a.unwrap(phrase)
+    let second = try b.unwrap(phrase)
+    precondition(first == root && second == root && root != Wrapper.newRoot())
+    precondition(a.salt != b.salt && a.nonce != b.nonce && a.wrapper != b.wrapper)
+    func reject(_ value: Wrapper, _ password: Data) throws {
+        do {
+            _ = try value.unwrap(password)
+            fatalError("Unauthenticated root accepted")
+        } catch CryptoKitError.authenticationFailure {}
+    }
+    try reject(a, phrase + Data([120]))
+    try reject(Wrapper(vault: vault, epoch: epoch + 1, wrapper: a.wrapper, salt: a.salt,
+                       nonce: a.nonce, ciphertext: a.ciphertext, tag: a.tag), phrase)
+    try reject(Wrapper(vault: vault, epoch: epoch, wrapper: a.wrapper, salt: a.salt,
+                       nonce: b.nonce, ciphertext: a.ciphertext, tag: a.tag), phrase)
+    var changed = a
+    changed.ciphertext[0] ^= 1
+    try reject(changed, phrase)
+    changed = a
+    changed.tag[0] ^= 1
+    try reject(changed, phrase)
+    print("PASS: Swift root wrapping, freshness and authentication")
 }
 
 try checkPassword(readLine()!.split(separator: " "))

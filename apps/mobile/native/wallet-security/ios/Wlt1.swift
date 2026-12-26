@@ -22,6 +22,62 @@ enum Wlt1 {
         SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
     }
 
+    struct PasswordWrapper {
+        let vault: UUID
+        let epoch: Int64
+        let wrapper: UUID
+        let salt: Data
+        let nonce: Data
+        var ciphertext: Data
+        var tag: Data
+
+        static func newRoot() -> SymmetricKey { SymmetricKey(size: .bits256) }
+
+        private func prepare(_ password: Data) throws -> (SymmetricKey, Data) {
+            guard nonce.count == 12, ciphertext.count == 32, tag.count == 16 else {
+                throw Failure.invalidInput
+            }
+            let profile = try Profile(algorithm: "argon2id", version: 19, memoryKiB: 65536,
+                                      iterations: 3, lanes: 4, length: 32, salt: salt)
+            let key = try Wlt1.passwordKey(password, profile: profile, vault: vault,
+                                           epoch: epoch, wrapper: wrapper)
+            func encode(_ data: Data) -> String {
+                data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                    .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            }
+            // Canonical order for the fixed ASCII password header.
+            let header = "{\"epoch\":\(epoch),\"kdf\":{\"algorithm\":\"argon2id\",\"iterations\":3," +
+                "\"lanes\":4,\"length\":32,\"memory_kib\":65536,\"salt\":\"\(encode(salt))\"," +
+                "\"version\":19},\"nonce\":\"\(encode(nonce))\",\"suite\":\"WLT1-A256GCM-HKDF-SHA256\"," +
+                "\"v\":1,\"vault_id\":\"\(vault.uuidString.lowercased())\"," +
+                "\"wrapper_id\":\"\(wrapper.uuidString.lowercased())\",\"wrapper_type\":\"password\"}"
+            return (key, Data(header.utf8))
+        }
+
+        static func wrap(_ root: SymmetricKey, password: Data, vault: UUID,
+                         epoch: Int64) throws -> PasswordWrapper {
+            guard root.bitCount == 256 else { throw Failure.invalidInput }
+            let nonce = AES.GCM.Nonce()
+            var result = PasswordWrapper(vault: vault, epoch: epoch, wrapper: UUID(),
+                salt: Wlt1.newSalt(), nonce: nonce.withUnsafeBytes { Data($0) },
+                ciphertext: Data(count: 32), tag: Data(count: 16))
+            let (key, aad) = try result.prepare(password)
+            var bytes = root.withUnsafeBytes { Data($0) }
+            defer { bytes.resetBytes(in: 0..<bytes.count) }
+            let box = try AES.GCM.seal(bytes, using: key, nonce: nonce, authenticating: aad)
+            result.ciphertext = box.ciphertext
+            result.tag = box.tag
+            return result
+        }
+
+        func unwrap(_ password: Data) throws -> SymmetricKey {
+            let (key, aad) = try prepare(password)
+            var bytes = try Wlt1.open(key, nonce: nonce, aad: aad, ciphertext: ciphertext, tag: tag)
+            defer { bytes.resetBytes(in: 0..<bytes.count) }
+            return SymmetricKey(data: bytes)
+        }
+    }
+
     // Accept strict UTF-8 from native code. Run this work off the main thread.
     static func passwordKey(_ password: Data, profile: Profile, vault: UUID,
                             epoch: Int64, wrapper: UUID) throws -> SymmetricKey {
