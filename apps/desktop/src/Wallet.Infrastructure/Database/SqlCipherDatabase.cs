@@ -1,0 +1,164 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+using Wallet.Application.Services;
+using Wallet.Security.Cryptography;
+
+namespace Wallet.Infrastructure.Database;
+
+// Windows prototype for a newly created vault. No unlocked session or user records.
+[SupportedOSPlatform("windows")]
+public static class SqlCipherDatabase
+{
+    private const string Database = "vault.db";
+    private const string Anchor = "local.dpapi";
+    private static readonly byte[] Purpose = "Wallet/local/empty-vault/v1"u8.ToArray();
+
+    private static SqliteConnection Connect(string folder, byte[] key, bool create)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder {
+            DataSource = Path.Combine(folder, Database),
+            Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadOnly,
+            Cache = SqliteCacheMode.Private, Pooling = false
+        }.ToString());
+        try
+        {
+            connection.Open();
+            if (SQLitePCL.raw.sqlite3_key(connection.Handle!, key) != SQLitePCL.raw.SQLITE_OK)
+                throw new CryptographicException("Database key rejected.");
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "PRAGMA cipher_version";
+            if (cmd.ExecuteScalar() is not string version || !version.StartsWith("4.", StringComparison.Ordinal))
+                throw new CryptographicException("SQLCipher 4 required.");
+            cmd.CommandText = "PRAGMA temp_store=MEMORY; PRAGMA trusted_schema=OFF; PRAGMA cipher_memory_security=ON;";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText = "PRAGMA temp_store";
+            if (cmd.ExecuteScalar() is not 2L) throw new InvalidOperationException("Memory temp store required.");
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
+    }
+
+    // The parent must be an existing application-private directory on a local volume.
+    public static Guid Create(string directory, string password, string confirmation)
+    {
+        if (!PasswordPolicy.Check(password, confirmation).Accepted)
+            throw new ArgumentException("Invalid enrollment password.");
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        if (Path.Exists(target)) throw new IOException("Vault path already exists.");
+        var parent = Directory.GetParent(target) ?? throw new IOException();
+        if (!parent.Exists) throw new DirectoryNotFoundException();
+        var stage = Path.Combine(parent.FullName, ".enrolling-" + Guid.NewGuid().ToString("N"));
+        var vault = Guid.NewGuid();
+        Directory.CreateDirectory(stage);
+        var root = new byte[32];
+        var key = new byte[32];
+        try
+        {
+            RandomNumberGenerator.Fill(root);
+            RandomNumberGenerator.Fill(key);
+            var wrapper = PasswordWrapper.Wrap(root, password, vault, 1);
+            var wire = PasswordWrapperCodec.Encode(wrapper);
+            var check = PasswordWrapperCodec.LocalCheckpoint(root, vault, 1, wrapper.Wrapper);
+            CryptographicOperations.ZeroMemory(root);
+            // V1 layout: database key, vault UUID, wrapper UUID, root check, wrapper digest.
+            byte[] anchor = [.. key, .. vault.ToByteArray(true), .. wrapper.Wrapper.ToByteArray(true),
+                .. check, .. SHA256.HashData(wire)];
+            CryptographicOperations.ZeroMemory(check);
+            try
+            {
+                var blob = ProtectedData.Protect(anchor, Purpose, DataProtectionScope.CurrentUser);
+                using var file = new FileStream(Path.Combine(stage, Anchor), FileMode.CreateNew, FileAccess.Write);
+                file.Write(blob);
+                file.Flush(flushToDisk: true);
+            }
+            finally { CryptographicOperations.ZeroMemory(anchor); }
+            using (var db = Connect(stage, key, true))
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "PRAGMA journal_mode=DELETE";
+                if (cmd.ExecuteScalar() as string != "delete") throw new IOException("Unexpected journal mode.");
+                cmd.CommandText = "PRAGMA synchronous=FULL";
+                cmd.ExecuteNonQuery();
+                using var tx = db.BeginTransaction();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    CREATE TABLE vault_meta (
+                        vault_id TEXT PRIMARY KEY NOT NULL, epoch INTEGER NOT NULL,
+                        schema_version INTEGER NOT NULL, protocol_version INTEGER NOT NULL,
+                        checkpoint BLOB NOT NULL
+                    ) STRICT;
+                    CREATE TABLE key_wrappers (
+                        wrapper_id TEXT PRIMARY KEY NOT NULL, vault_id TEXT NOT NULL REFERENCES vault_meta,
+                        envelope BLOB NOT NULL
+                    ) STRICT;
+                    INSERT INTO vault_meta VALUES ($vault,1,1,1,$digest);
+                    INSERT INTO key_wrappers VALUES ($wrapper,$vault,$wire);
+                    """;
+                cmd.Parameters.AddWithValue("$vault", vault.ToString());
+                cmd.Parameters.AddWithValue("$wrapper", wrapper.Wrapper.ToString());
+                cmd.Parameters.AddWithValue("$digest", SHA256.HashData(wire));
+                cmd.Parameters.AddWithValue("$wire", wire);
+                cmd.ExecuteNonQuery();
+                tx.Commit();
+            }
+            Verify(stage, vault, password);
+            Directory.Move(stage, target);
+            return vault;
+        }
+        catch
+        {
+            // Only remove known files in this attempt's unpublished directory.
+            foreach (var name in new[] { Database + "-journal", Database, Anchor })
+                File.Delete(Path.Combine(stage, name));
+            Directory.Delete(stage);
+            throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(root);
+        }
+    }
+
+    public static void Verify(string directory, Guid expectedVault, string password)
+    {
+        var folder = Path.GetFullPath(directory);
+        byte[] blob;
+        using (var file = File.OpenRead(Path.Combine(folder, Anchor)))
+        {
+            if (file.Length is < 1 or > 16384) throw new InvalidDataException();
+            blob = new byte[(int)file.Length];
+            file.ReadExactly(blob);
+        }
+        var anchor = ProtectedData.Unprotect(blob, Purpose, DataProtectionScope.CurrentUser);
+        try
+        {
+            if (anchor.Length != 128 || new Guid(anchor.AsSpan(32, 16), true) != expectedVault)
+                throw new InvalidDataException("Unexpected vault.");
+            var wrapper = new Guid(anchor.AsSpan(48, 16), true);
+            var key = anchor[..32];
+            try
+            {
+                using var db = Connect(folder, key, false);
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = """
+                    SELECT w.envelope FROM vault_meta m JOIN key_wrappers w ON w.vault_id=m.vault_id
+                    WHERE m.vault_id=$vault AND m.epoch=1 AND m.protocol_version=1 AND m.schema_version=1
+                    AND w.wrapper_id=$wrapper AND m.checkpoint=$digest AND length(w.envelope) BETWEEN 1 AND 1024
+                    """;
+                cmd.Parameters.AddWithValue("$vault", expectedVault.ToString());
+                cmd.Parameters.AddWithValue("$wrapper", wrapper.ToString());
+                cmd.Parameters.AddWithValue("$digest", anchor[96..]);
+                if (cmd.ExecuteScalar() is not byte[] wire ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(wire), anchor.AsSpan(96)))
+                    throw new InvalidDataException("Missing or changed vault checkpoint.");
+                var check = anchor[64..96];
+                try { PasswordWrapperCodec.VerifyLocal(wire, password, expectedVault, 1, wrapper, check); }
+                finally { CryptographicOperations.ZeroMemory(check); }
+            }
+            finally { CryptographicOperations.ZeroMemory(key); }
+        }
+        finally { CryptographicOperations.ZeroMemory(anchor); }
+    }
+}

@@ -269,3 +269,5 @@ foreach (var bad in new[] {
     catch (CryptographicException) { }
 }
 Console.WriteLine("PASS empty vault root confirmation without a user record");
+
+if (OperatingSystem.IsWindows()) WindowsStorageTests.Run(phrase, utf8);
