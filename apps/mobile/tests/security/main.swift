@@ -111,6 +111,41 @@ func checkRecord(_ fields: [Substring], _ v: [Data]) throws {
         } catch RecordCodec.Failure.invalid {}
     }
     print("PASS: Swift canonical codec, identity and payload rejection")
+    let phrase = decode(fields[0])
+    let wrapper = UUID(uuidString: String(fields[4]))!
+    let wrapped = try PasswordWrapperCodec.encode(Wlt1.PasswordWrapper(vault: fixture.vault,
+        epoch: fixture.epoch, wrapper: wrapper, salt: decode(fields[1]), nonce: decode(fields[12]),
+        ciphertext: decode(fields[13]), tag: decode(fields[14])))
+    precondition(Data(SHA256.hash(data: wrapped)) == decode(fields[21]))
+    func recover(_ candidate: Data, _ id: UUID, _ digest: Data) throws -> SymmetricKey {
+        try PasswordWrapperCodec.recover(candidate, password: phrase, wrapper: id,
+            vault: fixture.vault, epoch: fixture.epoch, object: fixture.object,
+            revision: fixture.revision, digest: digest, record: wire)
+    }
+    let digest = decode(fields[20])
+    let verified = try recover(wrapped, wrapper, digest)
+    precondition(verified == root)
+    let w = String(decoding: wrapped, as: UTF8.self)
+    for invalid in [w + " ", "{\"v\":1," + String(w.dropFirst()),
+                    w.replacingOccurrences(of: "65536", with: "65537"),
+                    w.replacingOccurrences(of: "password", with: "recovery"),
+                    w.replacingOccurrences(of: "argon2id", with: "argon2i")] {
+        do {
+            _ = try recover(Data(invalid.utf8), wrapper, digest)
+            fatalError("Invalid wrapper accepted")
+        } catch RecordCodec.Failure.invalid {}
+    }
+    do {
+        _ = try recover(wrapped, wrapper, Data(count: 32))
+        fatalError("Untrusted checkpoint accepted")
+    } catch RecordCodec.Failure.invalid {}
+    let unrelated = try Wlt1.PasswordWrapper.wrap(SymmetricKey(size: .bits256),
+        password: phrase, vault: fixture.vault, epoch: fixture.epoch)
+    do {
+        _ = try recover(PasswordWrapperCodec.encode(unrelated), unrelated.wrapper, digest)
+        fatalError("Unrelated root accepted")
+    } catch CryptoKitError.authenticationFailure {}
+    print("PASS: Swift canonical password wrapper and trusted record verification")
     func edit() throws -> Record {
         try Record.seal(plain, root: root, vault: fixture.vault, epoch: fixture.epoch,
                         object: fixture.object, parents: [fixture.revision])
