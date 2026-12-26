@@ -1,6 +1,6 @@
 # Phase 2 - Local secure vault
 
-**Status** - Both previews validate sample passwords. Windows, Android and iOS have password derivation code independent of the UI. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
+**Status** - Both previews validate sample passwords. Windows, Android and iOS have password derivation and in-memory root wrapping code independent of the UI. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
 
 Build an offline vault that users can create, unlock, lock and recover without a cloud account. Use synthetic data until independent security review is complete. Defer platform installation, signing profiles and environment configuration.
 
@@ -18,7 +18,9 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [x] Implement Android password derivation and verify the shared fixture on a host JVM.
 - [ ] Build the Android app and repeat the checks on a device.
 - [ ] Build the iOS Argon2 pod and Swift implementation, then run the shared fixture on macOS and iOS.
-- [ ] Generate an independent random vault root key. Wrap it and encrypt records using the WLT1 AES-256-GCM profile.
+- [x] Generate a random 32-byte vault root and wrap it with a password using WLT1 AES-256-GCM. Verify on Windows and the host JVM.
+- [ ] Verify root wrapping on Apple platforms and Android devices.
+- [ ] Encrypt and authenticate records using the WLT1 payload profile.
 - [ ] Add SQLCipher storage and OS-protected key handling. Check journals, temporary files and logs for plaintext.
 - [ ] Implement manual unlock and lock. Lock on inactivity, backgrounding, sleep and user switching where applicable.
 - [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
@@ -33,7 +35,9 @@ Record evidence for CT-01 through CT-05, ST-01 and ST-02, AU-01 through AU-04, t
 
 ## Password preview
 
-The Windows interoperability executable passed all eight checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+The Windows interoperability executable passed all nine checks with .NET SDK 10.0.405 and BouncyCastle.Cryptography 2.7.0. The password derivation check covers NFC equivalence, significant whitespace, epoch changes, fresh salt, malformed Unicode, oversized input and invalid profiles.
+
+Windows and the host JVM reconstructed the password header and recovered the shared fixture root. Both wrapped a fresh root twice, checked distinct wrapper IDs, salts and nonces, and rejected wrong passwords and changes to the epoch, nonce, ciphertext or tag. These APIs use typed fields in memory. Before unlocking, validate the serialized envelope and verify the recovered root against authenticated vault state. Never persist plaintext roots.
 
 The [mobile runner](../../apps/mobile/README.md) passed the password derivation and rejection checks plus six envelope checks on Zulu JDK 17.0.21.1 with bcprov-jdk18on 1.87. Device performance and dependency review remain pending. Both mobile libraries accept typed profile fields. A strict wrapper decoder must reject duplicate or unknown fields and noncanonical encodings before invoking them.
 
