@@ -45,3 +45,20 @@ if (preview.Filter("Tickets", "").Length != 2 ||
     preview.Filter("Payments", "0426").Single().Title != "Everyday card")
     throw new Exception("Preview filtering failed");
 Console.WriteLine("PASS sample wallet filtering");
+
+var guide = new Wallet.Application.Services.OnboardingGuide();
+foreach (var path in guide.Paths)
+{
+    guide.Start(path);
+    if (!guide.HasNext || guide.Current != path.Steps[0]) throw new Exception("Invalid start");
+    guide.Next();
+    if (guide.HasNext || guide.Current != path.Steps[1]) throw new Exception("Invalid next");
+    guide.Back();
+    guide.Back();
+    if (guide.Current != null) throw new Exception("Back did not exit");
+    guide.Start(path);
+    guide.Next();
+    guide.Next();
+    if (guide.Current != null || guide.Index != 0) throw new Exception("Guide did not reset");
+}
+Console.WriteLine("PASS onboarding navigation");

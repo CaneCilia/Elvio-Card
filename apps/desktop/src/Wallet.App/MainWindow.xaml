@@ -2,15 +2,29 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid Background="#101D25" RequestedTheme="Dark" Padding="24">
-        <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    MaxWidth="420" Spacing="16">
-            <TextBlock Foreground="#87E6CC" Text="ELVIO CARD" CharacterSpacing="150" />
-            <TextBlock Text="Wallet preview" FontSize="34" FontWeight="SemiBold" />
-            <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
-                       Text="Explore sample records. Vault setup and storage are disabled." />
-            <Button x:Name="ShowButton" Background="#87E6CC" Foreground="#101D25"
-                    Padding="20,12" CornerRadius="20" Content="View samples" Click="ShowPreview" />
-        </StackPanel>
+        <ScrollViewer x:Name="Welcome" MaxWidth="480" VerticalContentAlignment="Center">
+            <StackPanel Spacing="16" Padding="12">
+                <TextBlock Foreground="#87E6CC" Text="ELVIO CARD" CharacterSpacing="150" />
+                <StackPanel x:Name="Choices" Spacing="14">
+                    <TextBlock Text="Welcome to Elvio" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
+                               Text="Explore a setup guide or browse sample records. Vault storage is disabled in this preview." />
+                    <Button x:Name="Create" Background="#87E6CC" Foreground="#101D25"
+                            Padding="20,12" CornerRadius="20" Click="StartGuide" />
+                    <Button x:Name="Restore" Padding="20,12" CornerRadius="20" Click="StartGuide" />
+                    <Button x:Name="ShowButton" Content="View samples" Click="ShowPreview" />
+                </StackPanel>
+                <StackPanel x:Name="Guide" Visibility="Collapsed" Spacing="16">
+                    <TextBlock x:Name="ProgressLabel" Foreground="#87E6CC" />
+                    <TextBlock x:Name="Heading" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="17" Foreground="#C4D0D7" />
+                    <Button x:Name="Advance" Background="#87E6CC" Foreground="#101D25"
+                            Padding="20,12" CornerRadius="20" Click="NextStep" />
+                    <Button Content="Back" Click="PreviousStep" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
         <Grid x:Name="Dashboard" Visibility="Collapsed" MaxWidth="800" RowSpacing="16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
