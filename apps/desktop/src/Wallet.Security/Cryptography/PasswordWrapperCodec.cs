@@ -23,7 +23,7 @@ public static class PasswordWrapperCodec
         });
     }
 
-    private static PasswordWrapper Decode(byte[] wire, RecordIdentity trusted, Guid wrapper)
+    private static PasswordWrapper Decode(byte[] wire, Guid vault, long epoch, Guid wrapper)
     {
         if (wire.Length is < 1 or > 1024) throw new InvalidDataException();
         try
@@ -34,7 +34,7 @@ public static class PasswordWrapperCodec
             var obj = doc.RootElement;
             static byte[] Read(JsonElement parent, string name) =>
                 Base64Url.DecodeFromChars(parent.GetProperty(name).GetString() ?? "");
-            var value = new PasswordWrapper(trusted.Vault, trusted.Epoch, wrapper,
+            var value = new PasswordWrapper(vault, epoch, wrapper,
                 Read(obj.GetProperty("kdf"), "salt"), Read(obj, "nonce"),
                 Read(obj, "ciphertext"), Read(obj, "tag"));
             // Compare all fields, including fixed costs and trusted IDs, before Argon2.
@@ -52,7 +52,7 @@ public static class PasswordWrapperCodec
     public static byte[] Recover(byte[] wire, string password, Guid expectedWrapper,
         RecordIdentity expectedRecord, byte[] expectedDigest, byte[] record)
     {
-        var wrapper = Decode(wire, expectedRecord, expectedWrapper);
+        var wrapper = Decode(wire, expectedRecord.Vault, expectedRecord.Epoch, expectedWrapper);
         if (record.Length is < 1 or > 1400000 || expectedDigest.Length != 32)
             throw new InvalidDataException();
         var snapshot = record.ToArray();
@@ -66,5 +66,36 @@ public static class PasswordWrapperCodec
             return root;
         }
         catch { CryptographicOperations.ZeroMemory(root); throw; }
+    }
+
+    // Local-only initialization checkpoint, independent of user records and portable wrappers.
+    public static byte[] LocalCheckpoint(byte[] root, Guid vault, long epoch, Guid wrapper)
+    {
+        if (!Valid(vault) || !Valid(wrapper) || epoch is < 1 or > 9007199254740991)
+            throw new ArgumentException("Invalid checkpoint identity.");
+        var info = JsonSerializer.SerializeToUtf8Bytes(new object[] {
+            "Wallet/local/root-check/v1", epoch, wrapper
+        });
+        var check = HkdfKeyDerivation.Derive(root, vault.ToByteArray(bigEndian: true), info);
+        try { return SHA256.HashData(check); }
+        finally { CryptographicOperations.ZeroMemory(check); }
+    }
+
+    public static void VerifyLocal(byte[] wire, string password, Guid vault, long epoch,
+        Guid wrapper, byte[] protectedCheckpoint)
+    {
+        if (protectedCheckpoint.Length != 32) throw new InvalidDataException();
+        var root = Decode(wire, vault, epoch, wrapper).Unwrap(password);
+        try
+        {
+            var check = LocalCheckpoint(root, vault, epoch, wrapper);
+            try
+            {
+                if (!CryptographicOperations.FixedTimeEquals(check, protectedCheckpoint))
+                    throw new CryptographicException("Vault key verification failed.");
+            }
+            finally { CryptographicOperations.ZeroMemory(check); }
+        }
+        finally { CryptographicOperations.ZeroMemory(root); }
     }
 }

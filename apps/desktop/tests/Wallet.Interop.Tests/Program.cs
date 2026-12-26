@@ -254,3 +254,18 @@ try { Recover(PasswordWrapperCodec.Encode(first), first.Wrapper, phrase);
     throw new Exception("Valid wrapper with unrelated root accepted"); }
 catch (AuthenticationTagMismatchException) { }
 Console.WriteLine("PASS canonical password wrapper and trusted record verification");
+
+var localCheck = PasswordWrapperCodec.LocalCheckpoint(recordRoot, identity.Vault, 1, fixture.Wrapper);
+void VerifyEmpty(byte[] check) => PasswordWrapperCodec.VerifyLocal(wrapped, phrase,
+    identity.Vault, 1, fixture.Wrapper, check);
+VerifyEmpty(localCheck);
+Invalid(() => VerifyEmpty([]));
+foreach (var bad in new[] {
+    PasswordWrapperCodec.LocalCheckpoint(new byte[32], identity.Vault, 1, fixture.Wrapper),
+    PasswordWrapperCodec.LocalCheckpoint(recordRoot, identity.Vault, 2, fixture.Wrapper),
+    PasswordWrapperCodec.LocalCheckpoint(recordRoot, identity.Vault, 1, fresh.Wrapper) })
+{
+    try { VerifyEmpty(bad); throw new Exception("Unrelated local checkpoint accepted"); }
+    catch (CryptographicException) { }
+}
+Console.WriteLine("PASS empty vault root confirmation without a user record");
