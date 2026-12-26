@@ -8,6 +8,39 @@ func decode(_ field: Substring) -> Data {
     return Data(base64Encoded: s)!
 }
 
+func checkPassword(_ fields: [Substring]) throws {
+    let phrase = decode(fields[0])
+    let text = String(decoding: phrase, as: UTF8.self)
+    let profile = try Wlt1.Profile(algorithm: String(fields[6]), version: Int(fields[7])!,
+        memoryKiB: Int(fields[8])!, iterations: Int(fields[9])!, lanes: Int(fields[10])!,
+        length: Int(fields[11])!, salt: decode(fields[1]))
+    let vault = UUID(uuidString: String(fields[2]))!
+    let wrapper = UUID(uuidString: String(fields[4]))!
+    let epoch = Int64(fields[3])!
+    let expected = SymmetricKey(data: decode(fields[5]))
+    func derive(_ value: Data, _ generation: Int64) throws -> SymmetricKey {
+        try Wlt1.passwordKey(value, profile: profile, vault: vault, epoch: generation, wrapper: wrapper)
+    }
+    let original = try derive(phrase, epoch)
+    let normalized = try derive(Data(text.precomposedStringWithCanonicalMapping.utf8), epoch)
+    let trimmed = try derive(Data(text.trimmingCharacters(in: .whitespaces).utf8), epoch)
+    let next = try derive(phrase, epoch + 1)
+    precondition(original == expected && normalized == expected && trimmed != expected && next != expected)
+    for invalid in [Data(), Data([0xff]), Data(String(repeating: "é", count: 513).utf8)] {
+        do {
+            _ = try derive(invalid, epoch)
+            fatalError("Accepted invalid password")
+        } catch Wlt1.Failure.invalidInput {}
+    }
+    do {
+        _ = try Wlt1.Profile(algorithm: "argon2id", version: 19, memoryKiB: 1,
+                             iterations: 3, lanes: 4, length: 32, salt: Wlt1.newSalt())
+        fatalError("Accepted unsupported profile")
+    } catch Wlt1.Failure.invalidInput {}
+    print("PASS: Swift password derivation and rejection checks")
+}
+
+try checkPassword(readLine()!.split(separator: " "))
 var count = 0
 while let line = readLine() {
     var v = line.split(separator: " ").map(decode)

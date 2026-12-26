@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, delimiter, resolve } = require('node:path');
 const load = name =>
@@ -9,8 +9,17 @@ const password = load('password-wrapper');
 const { kdf, vault_id, epoch, wrapper_id } = password.envelope;
 const sample = [
   Buffer.from(load('argon2id').passphrase).toString('base64url'),
-  kdf.salt, vault_id, epoch, wrapper_id, password.hkdf.okm,
-  kdf.algorithm, kdf.version, kdf.memory_kib, kdf.iterations, kdf.lanes, kdf.length,
+  kdf.salt,
+  vault_id,
+  epoch,
+  wrapper_id,
+  password.hkdf.okm,
+  kdf.algorithm,
+  kdf.version,
+  kdf.memory_kib,
+  kdf.iterations,
+  kdf.lanes,
+  kdf.length,
 ].join(' ');
 const input =
   [
@@ -39,20 +48,60 @@ const dir = mkdtempSync(join(tmpdir(), 'elvio-test-'));
 const run = (tool, args) =>
   execFileSync(tool, args, {
     cwd: __dirname,
-    input: process.argv.includes('--swift') ? input : sample + '\n' + input,
+    input: sample + '\n' + input,
     stdio: ['pipe', 'inherit', 'inherit'],
   });
 try {
   const native = '../../native/wallet-security/';
   if (process.argv.includes('--swift')) {
     const binary = join(dir, 'verify');
-    run('swiftc', [native + 'ios/Wlt1.swift', 'main.swift', '-o', binary]);
+    const source = resolve(
+      process.env.ARGON2_SOURCE ||
+        join(__dirname, '../../ios/Pods/WalletArgon2'),
+    );
+    const objects = [
+      'argon2',
+      'core',
+      'encoding',
+      'ref',
+      'thread',
+      'blake2/blake2b',
+    ].map((file, i) => {
+      const object = join(dir, i + '.o');
+      run('clang', [
+        '-O2',
+        '-I',
+        join(source, 'include'),
+        '-c',
+        join(source, 'src', file + '.c'),
+        '-o',
+        object,
+      ]);
+      return object;
+    });
+    writeFileSync(
+      join(dir, 'module.modulemap'),
+      'module WalletArgon2 { header "' +
+        join(source, 'include/argon2.h') +
+        '" export * }\n',
+    );
+    run('swiftc', [
+      '-I',
+      dir,
+      native + 'ios/Wlt1.swift',
+      'main.swift',
+      ...objects,
+      '-o',
+      binary,
+    ]);
     run(binary, []);
   } else {
-    if (!process.env.BCPROV_JAR) throw new Error('Set BCPROV_JAR to bcprov-jdk18on-1.87.jar');
+    if (!process.env.BCPROV_JAR)
+      throw new Error('Set BCPROV_JAR to bcprov-jdk18on-1.87.jar');
     const jar = resolve(process.env.BCPROV_JAR);
     run('javac', [
-      '-cp', jar,
+      '-cp',
+      jar,
       '-d',
       dir,
       native + 'android/com/elviocard/security/Wlt1.java',
