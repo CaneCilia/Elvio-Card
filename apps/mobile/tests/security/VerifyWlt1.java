@@ -1,6 +1,7 @@
 import com.elviocard.security.Wlt1;
 import com.elviocard.security.PasswordWrappingKey;
 import com.elviocard.security.PasswordWrapper;
+import com.elviocard.security.RecoveryWrapper;
 import com.elviocard.security.PasswordWrapperCodec;
 import com.elviocard.security.RecordEnvelope;
 import com.elviocard.security.RecordCodec;
@@ -164,6 +165,28 @@ public class VerifyWlt1 {
         } catch (AEADBadTagException expected) {}
     }
 
+    private static void recovery(String[] fields, byte[][] v) throws Exception {
+        UUID vault = UUID.fromString(fields[2]);
+        var fixture = new RecoveryWrapper(vault, 1, UUID.fromString(fields[22]), v[4], v[6], v[7]);
+        if (!Arrays.equals(fixture.unwrap(v[0], vault, 1), v[8])) throw new AssertionError("Recovery fixture");
+        byte[] secret = RecoveryWrapper.newSecret();
+        try {
+            var a = RecoveryWrapper.wrap(v[8], secret, vault, 1);
+            var b = RecoveryWrapper.wrap(v[8], secret, vault, 1);
+            if (a.wrapper.equals(b.wrapper) || Arrays.equals(a.nonce(), b.nonce()) ||
+                    !Arrays.equals(a.unwrap(secret, vault, 1), v[8])) throw new AssertionError("Recovery wrap");
+            try {
+                a.unwrap(v[0], vault, 1);
+                throw new AssertionError("Wrong recovery secret accepted");
+            } catch (AEADBadTagException expected) {}
+            try {
+                a.unwrap(secret, vault, 2);
+                throw new AssertionError("Wrong recovery epoch accepted");
+            } catch (IllegalArgumentException expected) {}
+        } finally { Arrays.fill(secret, (byte) 0); }
+        System.out.println("PASS: JVM recovery fixture, fresh wraps and wrong secret rejection");
+    }
+
     public static void main(String[] args) throws Exception {
         var input = new BufferedReader(new InputStreamReader(System.in));
         String[] fields = input.readLine().split(" ");
@@ -174,6 +197,7 @@ public class VerifyWlt1 {
             byte[][] v = Arrays.stream(line.split(" ")).map(Base64.getUrlDecoder()::decode)
                 .toArray(byte[][]::new);
             if (count == 0) record(fields, v);
+            if (count == 2) recovery(fields, v);
             byte[] key = Wlt1.derive(v[0], v[1], v[2]);
             if (!Arrays.equals(key, v[3])) throw new AssertionError("Derived key mismatch");
             byte[] plain = Wlt1.open(key, v[4], v[5], v[6], v[7]);
@@ -186,7 +210,7 @@ public class VerifyWlt1 {
                 count++;
             }
         }
-        if (count == 0) throw new AssertionError("No vectors");
+        if (count < 3) throw new AssertionError("Missing recovery vector");
         System.out.println("PASS: " + count + " JVM envelope and rejection checks");
     }
 }

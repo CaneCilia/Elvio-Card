@@ -182,12 +182,32 @@ func checkRecord(_ fields: [Substring], _ v: [Data]) throws {
     print("PASS: Swift record fixture, edits and authentication")
 }
 
+func checkRecovery(_ fields: [Substring], _ v: [Data]) throws {
+    let vault = UUID(uuidString: String(fields[2]))!
+    let sample = Wlt1.RecoveryWrapper(vault: vault, epoch: 1,
+        wrapper: UUID(uuidString: String(fields[22]))!, nonce: v[4], ciphertext: v[6], tag: v[7])
+    let known = SymmetricKey(data: v[0])
+    let root = try sample.unwrap(known, expectedVault: vault, expectedEpoch: 1)
+    precondition(root == SymmetricKey(data: v[8]))
+    let secret = Wlt1.RecoveryWrapper.newSecret()
+    let a = try Wlt1.RecoveryWrapper.wrap(root, secret: secret, vault: vault, epoch: 1)
+    let b = try Wlt1.RecoveryWrapper.wrap(root, secret: secret, vault: vault, epoch: 1)
+    let opened = try a.unwrap(secret, expectedVault: vault, expectedEpoch: 1)
+    precondition(a.wrapper != b.wrapper && a.nonce != b.nonce && opened == root)
+    do {
+        _ = try a.unwrap(known, expectedVault: vault, expectedEpoch: 1)
+        fatalError("Wrong recovery secret accepted")
+    } catch CryptoKitError.authenticationFailure {}
+    print("PASS: Swift recovery fixture, fresh wraps and wrong secret rejection")
+}
+
 let fields = readLine()!.split(separator: " ")
 try checkPassword(fields)
 var count = 0
 while let line = readLine() {
     var v = line.split(separator: " ").map(decode)
     if count == 0 { try checkRecord(fields, v) }
+    if count == 2 { try checkRecovery(fields, v) }
     let key = try Wlt1.derive(v[0], vaultId: v[1], info: v[2])
     precondition(key == SymmetricKey(data: v[3]))
     let plain = try Wlt1.open(key, nonce: v[4], aad: v[5], ciphertext: v[6], tag: v[7])
@@ -200,5 +220,5 @@ while let line = readLine() {
         count += 1
     }
 }
-precondition(count > 0)
+precondition(count >= 3)
 print("PASS: \(count) Swift envelope and rejection checks")

@@ -87,6 +87,59 @@ enum Wlt1 {
         }
     }
 
+    struct RecoveryWrapper {
+        let vault: UUID
+        let epoch: Int64
+        let wrapper: UUID
+        let nonce: Data
+        var ciphertext: Data
+        var tag: Data
+
+        static func newSecret() -> SymmetricKey { SymmetricKey(size: .bits256) }
+
+        private func prepare(_ secret: SymmetricKey) throws -> (SymmetricKey, Data) {
+            let zero = "00000000-0000-0000-0000-000000000000"
+            guard secret.bitCount == 256, nonce.count == 12, ciphertext.count == 32,
+                  tag.count == 16, (1...9007199254740991).contains(epoch),
+                  vault.uuidString != zero, wrapper.uuidString != zero else { throw Failure.invalidInput }
+            let identifier = wrapper.uuidString.lowercased()
+            let salt = withUnsafeBytes(of: vault.uuid) { Data($0) }
+            let info = "[\"Wallet/WLT1/wrap/recovery\",\(epoch),\"\(identifier)\"]"
+            let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, salt: salt,
+                info: Data(info.utf8), outputByteCount: 32)
+            let iv = nonce.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+            let header = "{\"epoch\":\(epoch),\"kdf\":{\"algorithm\":\"raw\"},\"nonce\":\"\(iv)\"," +
+                "\"suite\":\"WLT1-A256GCM-HKDF-SHA256\",\"v\":1," +
+                "\"vault_id\":\"\(vault.uuidString.lowercased())\"," +
+                "\"wrapper_id\":\"\(identifier)\",\"wrapper_type\":\"recovery\"}"
+            return (key, Data(header.utf8))
+        }
+
+        static func wrap(_ root: SymmetricKey, secret: SymmetricKey, vault: UUID,
+                         epoch: Int64) throws -> RecoveryWrapper {
+            guard root.bitCount == 256, root != secret else { throw Failure.invalidInput }
+            let nonce = AES.GCM.Nonce()
+            var result = RecoveryWrapper(vault: vault, epoch: epoch, wrapper: UUID(),
+                nonce: nonce.withUnsafeBytes { Data($0) }, ciphertext: Data(count: 32), tag: Data(count: 16))
+            let (key, aad) = try result.prepare(secret)
+            var bytes = root.withUnsafeBytes { Data($0) }
+            defer { bytes.resetBytes(in: 0..<bytes.count) }
+            let box = try AES.GCM.seal(bytes, using: key, nonce: nonce, authenticating: aad)
+            result.ciphertext = box.ciphertext
+            result.tag = box.tag
+            return result
+        }
+
+        func unwrap(_ secret: SymmetricKey, expectedVault: UUID, expectedEpoch: Int64) throws -> SymmetricKey {
+            guard vault == expectedVault, epoch == expectedEpoch else { throw Failure.invalidInput }
+            let (key, aad) = try prepare(secret)
+            var bytes = try Wlt1.open(key, nonce: nonce, aad: aad, ciphertext: ciphertext, tag: tag)
+            defer { bytes.resetBytes(in: 0..<bytes.count) }
+            return SymmetricKey(data: bytes)
+        }
+    }
+
     struct PasswordWrapper {
         let vault: UUID
         let epoch: Int64
