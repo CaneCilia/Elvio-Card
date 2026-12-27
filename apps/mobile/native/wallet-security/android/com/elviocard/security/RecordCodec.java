@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.bouncycastle.util.encoders.Base64;
 
 /** Local records only. Never use this as authorization for remote revisions. */
@@ -78,6 +79,10 @@ public final class RecordCodec {
     }
 
     static void validate(byte[] bytes) {
+        validate(bytes, false);
+    }
+
+    static void validate(byte[] bytes, boolean forWrite) {
         try {
             JsonObject obj = parse(bytes);
             String version = obj.get("payload_schema").toString();
@@ -93,11 +98,72 @@ public final class RecordCodec {
                 check(obj, schema);
             }
             require(Arrays.equals(bytes, canonical(obj).getBytes(StandardCharsets.UTF_8)));
+            if (forWrite && !type.equals("ticket")) checkWrite(type, obj);
         } catch (UnsupportedOperationException e) {
             throw new UnsupportedOperationException("Unsupported record data");
         } catch (RuntimeException | IOException e) {
             throw new IllegalArgumentException("Invalid WLT1 payload");
         }
+    }
+
+    // Apply editor restrictions only to new revisions. Existing records must remain readable.
+    private static void checkWrite(String type, JsonObject obj) {
+        boolean payment = type.equals("payment_reference"), identity = type.equals("identity");
+        JsonObject fields = obj.getAsJsonObject("fields");
+        if (payment || identity) require(obj.getAsJsonArray("attachment_refs").size() == 0);
+        if (identity && fields.has("issued_on") && fields.has("expires_on"))
+            require(fields.get("issued_on").getAsString().compareTo(fields.get("expires_on").getAsString()) <= 0);
+        checkText(obj.get("title").getAsString(), payment, identity);
+        for (Map.Entry<String, JsonElement> entry : fields.entrySet()) {
+            String name = entry.getKey();
+            JsonElement value = entry.getValue();
+            if ((payment && name.equals("last4")) || (identity && name.equals("identifier_last4"))) {
+                require(value.getAsString().matches("[0-9]{4}"));
+            } else if (value.isJsonArray()) {
+                for (JsonElement item : value.getAsJsonArray()) checkText(item.getAsString(), false, false);
+            } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                boolean date = name.equals("issued_on") || name.equals("expires_on");
+                checkText(value.getAsString(), payment, identity && !date);
+            }
+        }
+    }
+
+    private static final Pattern LABEL = Pattern.compile(
+        "\\b(?:cvv2?|cvc2?|cid|pin|otp|security\\s*code|one[-\\s]*time\\s*(?:password|code)|" +
+        "card\\s*(?:number|no)|pan)\\s*(?:is\\s*)?[:=#.-]?\\s*\\p{Nd}", Pattern.CASE_INSENSITIVE);
+
+    private static void checkText(String text, boolean paymentLabel, boolean identityLabel) {
+        require(!LABEL.matcher(text).find());
+        int count = 0, total = 0;
+        int[] digits = new int[19];
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            int kind = Character.getType(cp);
+            if (paymentLabel || identityLabel) require(!Character.isISOControl(cp));
+            if (paymentLabel) require(kind != Character.LETTER_NUMBER && kind != Character.OTHER_NUMBER);
+            if (Character.isDigit(cp)) {
+                total++;
+                require(!paymentLabel && (!identityLabel || total <= 4) && count < digits.length);
+                digits[count++] = Character.digit(cp, 10);
+            } else if (cp != '.' && !Character.isWhitespace(cp) && !Character.isSpaceChar(cp) &&
+                    kind != Character.DASH_PUNCTUATION && kind != Character.FORMAT) {
+                checkDigits(digits, count);
+                count = 0;
+            }
+        }
+        checkDigits(digits, count);
+    }
+
+    private static void checkDigits(int[] digits, int count) {
+        if (count < 13) return;
+        int sum = 0;
+        for (int i = 0; i < count; i++) {
+            int digit = digits[count - 1 - i];
+            if (i % 2 == 1) digit *= 2;
+            sum += digit > 9 ? digit - 9 : digit;
+        }
+        require(sum % 10 != 0);
     }
 
     private static String canonical(JsonElement v) {

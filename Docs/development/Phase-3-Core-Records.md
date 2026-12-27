@@ -38,10 +38,18 @@ The Windows x64 Debug build succeeded with zero warnings and errors. The Windows
 
 For the interactive check, add a fictional reference, change a field after confirming and verify that confirmation resets. Search for the nickname, reopen the record, check password masking and lock while the editor is open. Reopen the vault and verify the search and editor are clear. Repeat with a blank nickname. These UI checks are pending.
 
+## Work update for 2026-12-27 – Native mobile record checks
+
+Android and Swift check new notes, credentials, identity cards and payment references before encryption. The read path retains the original V1 schema validation so users can open older records for correction. Android validates and seals a private copy of the supplied bytes, then clears the copy.
+
+The write checks reject plausible card numbers and labeled payment secrets in text, including credential recovery code entries. Payment labels cannot contain numbers. Identity descriptions allow up to four digits per field. Identifier suffixes require four ASCII digits when present, and expiry cannot precede issue. Identity and payment attachments are disabled. Detection cannot reliably classify unlabeled short codes, images or values split across fields.
+
+The shared mobile runner supplies 22 synthetic cases to both native implementations. The host JVM passed all 22 cases, including allowed encrypted round trips, schema-valid records that are readable but blocked on write, and malformed payment references. Run `node tests/security/verify-native.cjs` from `apps/mobile` with the [documented dependencies](../../apps/mobile/README.md). Swift execution with `--swift`, Android device testing and mobile editor integration are pending. The phone UI remains a sample preview.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
 - Exercise the credential prompt, password masking and lock during pending reauthentication in WinUI.
 - Verify payment-reference entry, expiry selectors, reveal and lock behavior interactively.
-- Apply equivalent controls to native mobile writes. Keep file imports and OCR disabled until their content checks and parser review are complete.
+- Verify the native write controls on Apple and Android devices, then connect the mobile editors to encrypted storage. Keep file imports and OCR disabled until their content checks and parser review are complete.
 - Complete PM-01 and PM-02 across supported platforms, test encrypted record creation, editing, deletion and search, and obtain privacy and data-policy approval.

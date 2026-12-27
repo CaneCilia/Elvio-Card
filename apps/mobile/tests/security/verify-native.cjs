@@ -8,6 +8,84 @@ const attachment = load('attachment-encryption');
 const password = load('password-wrapper');
 const record = load('record-encryption');
 const { kdf, vault_id, epoch, wrapper_id } = password.envelope;
+// The same canonical payloads exercise both native seal paths. Only synthetic data.
+const payment = {
+  expiry_month: 1,
+  expiry_year: 2035,
+  issuer: 'Demo Bank',
+  last4: '0009',
+};
+const identity = {
+  document_type: 'Badge',
+  holder: 'Zoë',
+  issuer: 'Demo office',
+};
+const cases = [
+  ['allow', 'payment_reference', payment],
+  ['allow', 'payment_reference', { ...payment, nickname: 'Café' }],
+  [
+    'allow',
+    'identity',
+    {
+      ...identity,
+      identifier_last4: '0023',
+      issued_on: '2024-02-29',
+      expires_on: '2030-01-01',
+    },
+  ],
+  ['allow', 'credential', { service: 'Demo', password: 'Fictional secret' }],
+  ['allow', 'document', { category: 'Note', notes: 'Meeting at 12:30' }],
+  ['deny', 'payment_reference', { ...payment, issuer: 'Demo 123' }],
+  ['deny', 'payment_reference', { ...payment, nickname: 'PIN 1234' }],
+  ['deny', 'payment_reference', payment, '4111 1111 1111 1111'],
+  ['deny', 'identity', { ...identity, holder: 'Test 1234-5678-9012' }],
+  [
+    'deny',
+    'identity',
+    { ...identity, issued_on: '2030-01-01', expires_on: '2029-01-01' },
+  ],
+  ['deny', 'identity', identity, 'Badge 12345'],
+  ['deny', 'identity', identity, 'Badge', true],
+  ['deny', 'credential', { service: 'OTP is 123456' }],
+  ['deny', 'credential', { service: 'Demo', password: 'CVV: 321' }],
+  ['deny', 'credential', { service: 'Demo', recovery_codes: ['CVC2=123'] }],
+  [
+    'deny',
+    'document',
+    { category: 'Note', notes: 'Demo 4111-1111-1111-1111.' },
+  ],
+  [
+    'deny',
+    'document',
+    { category: 'Note', notes: '４１１１ １１１１ １１１１ １１１１' },
+  ],
+  ['deny', 'document', { category: 'Note' }, 'Security code: 321'],
+  ['invalid', 'payment_reference', { ...payment, last4: '12345' }],
+  ['invalid', 'payment_reference', { ...payment, last4: '１２３４' }],
+  ['invalid', 'payment_reference', { ...payment, cvv: '123' }],
+  ['invalid', 'payment_reference', payment, 'Demo', true],
+];
+const policyCases = cases.map(
+  ([result, type, fields, title = 'Demo', attached]) => {
+    const payload = {
+      archived: false,
+      attachment_refs: attached
+        ? [{ attachment_id: vault_id, revision_id: wrapper_id }]
+        : [],
+      fields: Object.fromEntries(
+        Object.keys(fields)
+          .sort()
+          .map(key => [key, fields[key]]),
+      ),
+      payload_schema: 1,
+      record_type: type,
+      title,
+    };
+    return (
+      result + ':' + Buffer.from(JSON.stringify(payload)).toString('base64url')
+    );
+  },
+);
 const sample = [
   Buffer.from(load('argon2id').passphrase).toString('base64url'),
   kdf.salt,
@@ -32,6 +110,7 @@ const sample = [
   record.digest,
   password.digest,
   load('recovery-wrapper').envelope.wrapper_id,
+  ...policyCases,
 ].join(' ');
 const input =
   [
@@ -137,6 +216,7 @@ try {
       native + 'android/com/elviocard/security/DatabaseKeyEnvelope.java',
       native + 'android/com/elviocard/security/DatabaseKeyStore.java',
       'VerifyDatabaseKey.java',
+      'VerifyRecordPolicy.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
       native + 'android/com/elviocard/security/RecoveryWrapper.java',
