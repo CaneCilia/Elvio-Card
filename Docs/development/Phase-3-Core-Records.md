@@ -10,9 +10,16 @@ Before saving a note, the user must confirm that they checked both fields for pa
 
 The text check recognizes common labels followed by digits and plausible card numbers using the Luhn check. It also rejects long digit runs. It can reject benign identifiers and miss unlabeled codes, unusual formatting or data split across fields. It does not inspect images. The payment-reference schema separately limits the last four digits to ASCII and forbids attachments and unknown fields.
 
+## Windows logins
+
+The editor supports service name, username and password. The service name doubles as the title. Extra credential fields are unsupported to prevent accidental data loss during edits. The list and title search exclude usernames and passwords. Opening a login verifies the vault password again before loading the current revision. The editor masks passwords and checks all three fields for recognizable payment data.
+
+The Windows storage runner verified mixed notes and logins, Unicode and password whitespace, rejection of wrong passwords and record type changes, title-only search, stale deletion rejection, edits and deletion across sessions. This does not establish that managed strings are erased from memory.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
-- Add encrypted credential, identity and payment-reference editors with masked lists, safe search and authenticated reveal where required. The notes vault still accepts only its dedicated document format through the UI.
+- Exercise the credential prompt, password masking and lock during pending reauthentication in WinUI.
+- Add encrypted identity and payment-reference editors with masked lists, safe search and authenticated reveal where required.
 - Apply equivalent controls to native mobile writes. Keep file imports and OCR disabled until their content checks and parser review are complete.
 - Complete PM-01 and PM-02 across supported platforms, test encrypted record creation, editing, deletion and search, and obtain privacy and data-policy approval.

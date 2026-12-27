@@ -6,14 +6,23 @@ using Wallet.Security.Cryptography;
 
 namespace Wallet.Infrastructure.Database;
 
-public sealed record NoteSummary(RecordIdentity Identity, string Title);
+public sealed record NoteSummary(RecordIdentity Identity, string Title, bool IsCredential = false);
 
-// A dedicated test vault for document records created by the Windows notes editor.
+public sealed class CredentialDetails(string username, string password)
+{
+    public string Username { get; } = username;
+    public string Password { get; } = password;
+}
+
+// The Windows test vault accepts notes and the credential editor's restricted V1 profile.
 [SupportedOSPlatform("windows")]
 public sealed class LocalNotes : IDisposable
 {
     private readonly VaultSession session;
-    private LocalNotes(VaultSession session) => this.session = session;
+    private readonly string directory;
+    private readonly Guid vault;
+    private LocalNotes(VaultSession session, string folder, Guid id) =>
+        (this.session, directory, vault) = (session, folder, id);
 
     public static LocalNotes Open(string folder, string password, string? confirmation = null)
     {
@@ -25,11 +34,12 @@ public sealed class LocalNotes : IDisposable
             id = SqlCipherDatabase.Create(folder, password, confirmation);
         }
         else id = SqlCipherDatabase.LocalVaultId(folder);
-        return new LocalNotes(SqlCipherDatabase.Unlock(folder, id, password));
+        return new LocalNotes(SqlCipherDatabase.Unlock(folder, id, password), folder, id);
     }
 
     public NoteSummary[] List() => session.List((id, bytes) =>
-        new NoteSummary(id, Read(bytes, obj => obj.GetProperty("title").GetString()!))).ToArray();
+        Read(bytes, obj => new NoteSummary(id, obj.GetProperty("title").GetString()!,
+            obj.GetProperty("record_type").ValueEquals("credential")))).ToArray();
 
     public static NoteSummary[] FilterTitles(NoteSummary[] rows, string query)
     {
@@ -38,7 +48,23 @@ public sealed class LocalNotes : IDisposable
     }
 
     public string Body(NoteSummary note) => Read(session.Load(note.Identity), obj =>
-        obj.GetProperty("fields").GetProperty("notes").GetString()!);
+        obj.GetProperty("record_type").ValueEquals("document")
+            ? obj.GetProperty("fields").GetProperty("notes").GetString()!
+            : throw new InvalidOperationException("Expected a note."));
+
+    public CredentialDetails OpenCredential(NoteSummary item, string password)
+    {
+        if (!item.IsCredential) throw new ArgumentException("Expected a credential.");
+        SqlCipherDatabase.Verify(directory, vault, password);
+        return Read(session.Load(item.Identity), obj =>
+        {
+            if (!obj.GetProperty("record_type").ValueEquals("credential"))
+                throw new InvalidOperationException("Expected a credential.");
+            var fields = obj.GetProperty("fields");
+            return new CredentialDetails(fields.GetProperty("username").GetString()!,
+                fields.GetProperty("password").GetString()!);
+        });
+    }
 
     private static T Read<T>(byte[] bytes, Func<JsonElement, T> select)
     {
@@ -46,12 +72,19 @@ public sealed class LocalNotes : IDisposable
         {
             using var doc = JsonDocument.Parse(bytes);
             var obj = doc.RootElement;
-            if (!obj.GetProperty("record_type").ValueEquals("document") ||
-                !obj.GetProperty("fields").GetProperty("category").ValueEquals("Note") ||
-                !obj.GetProperty("fields").TryGetProperty("notes", out _) ||
-                obj.GetProperty("attachment_refs").GetArrayLength() != 0 ||
+            var fields = obj.GetProperty("fields");
+            var supported = obj.GetProperty("record_type").GetString() switch
+            {
+                "document" => fields.GetPropertyCount() == 2 &&
+                    fields.GetProperty("category").ValueEquals("Note") && fields.TryGetProperty("notes", out _),
+                "credential" => fields.GetPropertyCount() == 3 && fields.TryGetProperty("username", out _) &&
+                    fields.TryGetProperty("password", out _) &&
+                    fields.GetProperty("service").ValueEquals(obj.GetProperty("title").GetString()),
+                _ => false
+            };
+            if (!supported || obj.GetProperty("attachment_refs").GetArrayLength() != 0 ||
                 obj.GetProperty("archived").GetBoolean() || obj.GetPropertyCount() != 6)
-                throw new NotSupportedException("Unsupported note format.");
+                throw new NotSupportedException("Unsupported record format.");
             return select(obj);
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -79,10 +112,34 @@ public sealed class LocalNotes : IDisposable
         var bytes = new UTF8Encoding(false, true).GetBytes(
             "{\"archived\":false,\"attachment_refs\":[],\"fields\":{\"category\":\"Note\",\"notes\":" +
             Quote(body) + "},\"payload_schema\":1,\"record_type\":\"document\",\"title\":" + Quote(title) + "}");
+        Store(current, bytes, false);
+    }
+
+    public void SaveCredential(NoteSummary? current, string service, string username, string password)
+    {
+        if (string.IsNullOrWhiteSpace(service) || string.IsNullOrWhiteSpace(username) ||
+            string.IsNullOrEmpty(password) || service.EnumerateRunes().Count() > 128 ||
+            username.EnumerateRunes().Count() > 320 || password.EnumerateRunes().Count() > 4096)
+            throw new ArgumentException("Invalid credential fields.");
+        var bytes = new UTF8Encoding(false, true).GetBytes(
+            "{\"archived\":false,\"attachment_refs\":[],\"fields\":{\"password\":" + Quote(password) +
+            ",\"service\":" + Quote(service) + ",\"username\":" + Quote(username) +
+            "},\"payload_schema\":1,\"record_type\":\"credential\",\"title\":" + Quote(service) + "}");
+        Store(current, bytes, true);
+    }
+
+    private void Store(NoteSummary? current, byte[] bytes, bool credential)
+    {
         try
         {
             if (current == null) session.Add(bytes);
-            else session.Edit(current.Identity, bytes);
+            else
+            {
+                var actual = Read(session.Load(current.Identity), obj =>
+                    obj.GetProperty("record_type").ValueEquals("credential"));
+                if (actual != credential) throw new InvalidOperationException("Record type cannot change.");
+                session.Edit(current.Identity, bytes);
+            }
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     private NoteSummary? editing;
     private NoteSummary[] visibleNotes = [];
     private TextBox? titleBox, bodyBox;
+    private PasswordBox? loginPassword;
     private long lastActivity;
     private int generation;
     private bool enrolling, busy, closed;
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
         VaultScreen.Visibility = VaultAuth.Visibility = Visibility.Visible;
         VaultRepeat.Visibility = EnrollmentHint.Visibility = enrolling ? Visibility.Visible : Visibility.Collapsed;
         SubmitVault.Content = enrolling ? "Create test vault" : "Unlock";
-        VaultHeading.Text = enrolling ? "Create a test vault" : "Unlock your notes";
+        VaultHeading.Text = enrolling ? "Create a test vault" : "Unlock your vault";
         LockButton.Content = "Back";
         LockMessage.Text = VaultStatus.Text = "";
         VaultScroll.ChangeView(null, 0, null);
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
             visibleNotes = [];
             NoteSearch.Text = "";
             NoteRows.Children.Clear();
-            NoteCount.Text = VaultStatus.Text = "";
+            VaultHeading.Text = NoteCount.Text = VaultStatus.Text = "";
             Welcome.Visibility = Visibility.Visible;
             LockMessage.Text = previous == null ? "" : "Vault locked.";
             UpdateVaultButton();
@@ -162,7 +163,7 @@ public sealed partial class MainWindow
             else
             {
                 LockVault();
-                LockMessage.Text = "Vault locked. The note may have changed. Unlock to reload.";
+                LockMessage.Text = "Vault locked. Check your password and unlock to reload the records.";
             }
         }
         finally
@@ -205,6 +206,10 @@ public sealed partial class MainWindow
     private void ClearEditor()
     {
         editing = null;
+        LoginPrompt.Visibility = Visibility.Collapsed;
+        ReauthPassword.Password = "";
+        if (loginPassword != null) loginPassword.Password = "";
+        loginPassword = null;
         if (titleBox != null) titleBox.Text = "";
         if (bodyBox != null) bodyBox.Text = "";
         titleBox = bodyBox = null;
@@ -231,14 +236,14 @@ public sealed partial class MainWindow
     {
         var rows = LocalNotes.FilterTitles(visibleNotes, NoteSearch.Text);
         NoteRows.Children.Clear();
-        VaultHeading.Text = "My notes";
+        VaultHeading.Text = "My vault";
         NoteList.Visibility = Visibility.Visible;
-        NoteCount.Text = rows.Length switch { 0 when visibleNotes.Length > 0 => "No matching notes.",
-            0 => "No notes yet. Add a fictional note to get started.",
-            1 => "1 encrypted note", _ => $"{rows.Length} encrypted notes" };
+        NoteCount.Text = rows.Length switch { 0 when visibleNotes.Length > 0 => "No matching records.",
+            0 => "Add a fictional note or login to get started.",
+            1 => "1 encrypted record", _ => $"{rows.Length} encrypted records" };
         foreach (var item in rows.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase))
         {
-            var button = new Button { Content = item.Title, Tag = item,
+            var button = new Button { Content = (item.IsCredential ? "Login  ·  " : "Note  ·  ") + item.Title, Tag = item,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 12, 16, 12) };
             button.Click += EditNote;
@@ -254,26 +259,62 @@ public sealed partial class MainWindow
     private async void EditNote(object sender, RoutedEventArgs args)
     {
         if (notes is not { } active || sender is not Button { Tag: NoteSummary item }) return;
+        if (busy || !CheckTimeout()) return;
+        if (item.IsCredential)
+        {
+            ClearEditor();
+            editing = item;
+            NoteList.Visibility = Visibility.Collapsed;
+            LoginPrompt.Visibility = Visibility.Visible;
+            VaultHeading.Text = item.Title;
+            VaultStatus.Text = "";
+            VaultScroll.ChangeView(null, 0, null);
+            ReauthPassword.Focus(FocusState.Programmatic);
+            return;
+        }
         await RunVault(() => active.Body(item), body => ShowEditor(item, body));
     }
 
-    private void ShowEditor(NoteSummary? item, string body)
+    private void NewLogin(object sender, RoutedEventArgs args)
+    {
+        if (!busy && CheckTimeout()) ShowEditor(null, "", "");
+    }
+
+    private async void OpenLogin(object sender, RoutedEventArgs args)
+    {
+        if (notes is not { } active || editing is not { IsCredential: true } item || busy) return;
+        var password = ReauthPassword.Password;
+        ReauthPassword.Password = "";
+        if (password.Length == 0) { VaultStatus.Text = "Enter your vault password."; return; }
+        await RunVault(() => active.OpenCredential(item, password),
+            details => ShowEditor(item, details.Username, details.Password));
+    }
+
+    private void ShowEditor(NoteSummary? item, string body, string? password = null)
     {
         if (notes == null) return;
         ClearEditor();
         editing = item;
         VaultStatus.Text = "";
-        VaultHeading.Text = item == null ? "New note" : "Edit note";
+        bool login = password != null;
+        VaultHeading.Text = (item == null ? "New " : "Edit ") + (login ? "login" : "note");
         NoteList.Visibility = Visibility.Collapsed;
         NoteEditor.Visibility = Visibility.Visible;
         DeleteNote.Visibility = item == null ? Visibility.Collapsed : Visibility.Visible;
-        titleBox = new TextBox { Header = "Title (128 characters)", Text = item?.Title ?? "",
+        titleBox = new TextBox { Header = login ? "Service (128 characters)" : "Title (128 characters)", Text = item?.Title ?? "",
             IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
-        bodyBox = new TextBox { Header = "Note (8,192 characters)", Text = body, AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap, MinHeight = 140, MaxHeight = 300,
+        bodyBox = new TextBox { Header = login ? "Username (320 characters)" : "Note (8,192 characters)",
+            Text = body, AcceptsReturn = !login, TextWrapping = TextWrapping.Wrap, MinHeight = login ? 32 : 140, MaxHeight = 300,
             IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
         NoteFields.Children.Add(titleBox);
         NoteFields.Children.Add(bodyBox);
+        if (password != null)
+        {
+            loginPassword = new PasswordBox { Header = "Fictional login password (4,096 characters)",
+                PasswordRevealMode = PasswordRevealMode.Peek, Password = password };
+            loginPassword.PasswordChanged += (_, _) => NoteConfirmation.IsChecked = false;
+            NoteFields.Children.Add(loginPassword);
+        }
         titleBox.TextChanged += (_, _) => NoteConfirmation.IsChecked = false;
         bodyBox.TextChanged += (_, _) => NoteConfirmation.IsChecked = false;
         VaultScroll.ChangeView(null, 0, null);
@@ -291,23 +332,31 @@ public sealed partial class MainWindow
         var title = titleBox.Text;
         var text = bodyBox.Text;
         var item = editing;
+        var password = loginPassword?.Password;
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(text) ||
-            title.EnumerateRunes().Count() > 128 || text.EnumerateRunes().Count() > 8192)
+            title.EnumerateRunes().Count() > 128 || text.EnumerateRunes().Count() > (password == null ? 8192 : 320) ||
+            password != null && (password.Length == 0 || password.EnumerateRunes().Count() > 4096))
         {
-            VaultStatus.Text = "Fill in both fields within the displayed limits.";
+            VaultStatus.Text = "Fill in all fields within the displayed limits.";
             return;
         }
-        if (PaymentContent.IsProhibited(title) || PaymentContent.IsProhibited(text))
+        if (PaymentContent.IsProhibited(title) || PaymentContent.IsProhibited(text) ||
+            password != null && PaymentContent.IsProhibited(password))
         {
-            VaultStatus.Text = "Remove possible payment details from the title or note before saving.";
+            VaultStatus.Text = "Remove possible payment details before saving.";
             return;
         }
         if (NoteConfirmation.IsChecked != true)
         {
-            VaultStatus.Text = "Check the note for payment details and confirm before saving.";
+            VaultStatus.Text = "Check the record for payment details and confirm before saving.";
             return;
         }
-        await RunVault(() => { active.Save(item, title, text); return active.List(); }, ShowNotes);
+        await RunVault(() =>
+        {
+            if (password == null) active.Save(item, title, text);
+            else active.SaveCredential(item, title, text, password);
+            return active.List();
+        }, ShowNotes);
     }
 
     private void AskDelete(object sender, RoutedEventArgs args) => ConfirmDelete.Visibility = Visibility.Visible;

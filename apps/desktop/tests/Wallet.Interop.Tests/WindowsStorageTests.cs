@@ -179,6 +179,35 @@ static class WindowsStorageTests
                         LocalNotes.FilterTitles(examples, " ").Length != 2)
                         throw new Exception("Note title search failed");
                     Console.WriteLine("PASS title search and rejection of prohibited note inserts and edits");
+                    const string secret = "  Fictional \"clé\" 🔒  ";
+                    notes.SaveCredential(null, "Example Café", "demo@example.invalid", secret);
+                    var mixed = notes.List();
+                    var login = mixed.Single(row => row.IsCredential);
+                    if (mixed.Length != 2 || LocalNotes.FilterTitles(mixed, "CAFÉ").Single() != login ||
+                        LocalNotes.FilterTitles(mixed, "demo@example").Length != 0 ||
+                        LocalNotes.FilterTitles(mixed, "Fictional").Length != 0)
+                        throw new Exception("Unexpected credential search results");
+                    Fails<InvalidOperationException>(() => notes.Body(login with { IsCredential = false }));
+                    Fails<InvalidOperationException>(() => notes.Save(login with { IsCredential = false }, "x", "y"));
+                    Fails<InvalidOperationException>(() => notes.SaveCredential(saved, "x", "y", secret));
+                    Fails<ArgumentException>(() => notes.SaveCredential(login, "x", "y", ""));
+                    Fails<InvalidDataException>(() => notes.SaveCredential(login, "x", "y", "CVV: 123"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenCredential(login, phrase + "x"));
+                }
+                using (var resumed = LocalNotes.Open(notesPath, phrase))
+                {
+                    var login = resumed.List().Single(row => row.IsCredential);
+                    var fields = resumed.OpenCredential(login, phrase);
+                    if (fields.Username != "demo@example.invalid" || fields.Password != "  Fictional \"clé\" 🔒  ")
+                        throw new Exception("Credential round trip failed");
+                    resumed.SaveCredential(login, "Edited service", "changed", "Changed synthetic phrase");
+                    Fails<InvalidOperationException>(() => resumed.Delete(login));
+                    var edited = resumed.List().Single(row => row.IsCredential);
+                    if (edited.Identity.ObjectId != login.Identity.ObjectId || edited.Title != "Edited service" ||
+                        resumed.OpenCredential(edited, phrase).Password != "Changed synthetic phrase")
+                        throw new Exception("Credential edit failed");
+                    resumed.Delete(edited);
+                    Console.WriteLine("PASS mixed records, private search, credential reauthentication, edit and deletion");
                 }
                 using var unlocked = LocalNotes.Open(notesPath, phrase);
                 var item = unlocked.List().Single();
