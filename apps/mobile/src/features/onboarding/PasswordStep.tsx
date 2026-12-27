@@ -2,7 +2,13 @@ import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { checkPassword } from './passwordPolicy';
 
-export default function PasswordStep({ next }: { next: () => void }) {
+export default function PasswordStep({
+  next,
+  onActivity,
+}: {
+  next: () => void;
+  onActivity: () => void;
+}) {
   const first = useRef('');
   const second = useRef('');
   const [visible, reveal] = useState(false);
@@ -45,6 +51,7 @@ export default function PasswordStep({ next }: { next: () => void }) {
               secureTextEntry={!visible}
               value={field.current}
               onChangeText={text => {
+                onActivity();
                 field.current = text;
                 update(checkPassword(first.current, second.current));
               }}

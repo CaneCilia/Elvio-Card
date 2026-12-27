@@ -7,7 +7,7 @@ enum RecordCodec {
     typealias Object = [String: Any]
     enum Failure: Error { case invalid, unsupportedPayload }
 
-    private static func binary(_ data: Data) -> String {
+    fileprivate static func binary(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
@@ -46,7 +46,7 @@ enum RecordCodec {
     }
 
     // Only the ASCII field names and integer values in the bundled V1 schemas are permitted.
-    private static func canonical(_ value: Any) throws -> String {
+    fileprivate static func canonical(_ value: Any) throws -> String {
         if let obj = value as? Object {
             let fields = try obj.keys.sorted().map { key in
                 "\"" + key + "\":" + (try canonical(obj[key]!))
@@ -146,5 +146,53 @@ enum RecordCodec {
         date.isLenient = false
         guard s.range(of: pattern, options: .regularExpression) != nil,
               date.date(from: String(s.prefix(10))) != nil else { throw Failure.invalid }
+    }
+}
+
+enum PasswordWrapperCodec {
+    typealias Failure = RecordCodec.Failure
+
+    static func encode(_ w: Wlt1.PasswordWrapper) throws -> Data {
+        guard [w.vault, w.wrapper].allSatisfy({ ($0.uuid.6 >> 4) == 4 && ($0.uuid.8 >> 6) == 2 }),
+              (1...9007199254740991).contains(w.epoch), w.salt.count == 16,
+              w.nonce.count == 12, w.ciphertext.count == 32, w.tag.count == 16
+        else { throw Failure.invalid }
+        let profile: RecordCodec.Object = [
+            "algorithm": "argon2id", "iterations": 3, "lanes": 4, "length": 32,
+            "memory_kib": 65536, "salt": RecordCodec.binary(w.salt), "version": 19
+        ]
+        let obj: RecordCodec.Object = [
+            "ciphertext": RecordCodec.binary(w.ciphertext), "epoch": w.epoch, "kdf": profile,
+            "nonce": RecordCodec.binary(w.nonce), "suite": "WLT1-A256GCM-HKDF-SHA256",
+            "tag": RecordCodec.binary(w.tag), "v": 1, "vault_id": w.vault.uuidString.lowercased(),
+            "wrapper_id": w.wrapper.uuidString.lowercased(), "wrapper_type": "password"
+        ]
+        return Data(try RecordCodec.canonical(obj).utf8)
+    }
+
+    // The IDs and record digest must come from a trusted checkpoint.
+    static func recover(_ wire: Data, password: Data, wrapper: UUID, vault: UUID, epoch: Int64,
+                        object: UUID, revision: UUID, digest: Data, record: Data) throws -> SymmetricKey {
+        guard (1...1024).contains(wire.count), (1...1400000).contains(record.count),
+              let obj = try JSONSerialization.jsonObject(with: wire) as? RecordCodec.Object,
+              let profile = obj["kdf"] as? RecordCodec.Object else { throw Failure.invalid }
+        func bytes(_ field: Any?) throws -> Data {
+            guard let text = field as? String else { throw Failure.invalid }
+            var s = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            while s.utf8.count % 4 != 0 { s.append("=") }
+            guard let data = Data(base64Encoded: s) else { throw Failure.invalid }
+            return data
+        }
+        let value = try Wlt1.PasswordWrapper(vault: vault, epoch: epoch, wrapper: wrapper,
+            salt: bytes(profile["salt"]), nonce: bytes(obj["nonce"]),
+            ciphertext: bytes(obj["ciphertext"]), tag: bytes(obj["tag"]))
+        guard try encode(value) == wire, digest == Data(SHA256.hash(data: record)) else {
+            throw Failure.invalid
+        }
+        let root = try value.unwrap(password)
+        var plain = try RecordCodec.open(record, root: root, vault: vault, epoch: epoch,
+                                         object: object, revision: revision)
+        plain.resetBytes(in: 0..<plain.count)
+        return root
     }
 }

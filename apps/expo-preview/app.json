@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Elvio Card Preview",
+    "slug": "elvio-card-preview",
+    "version": "1.0.0",
+    "platforms": ["android", "ios"]
+  }
+}

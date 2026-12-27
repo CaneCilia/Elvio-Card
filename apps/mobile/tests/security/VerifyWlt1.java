@@ -1,6 +1,8 @@
 import com.elviocard.security.Wlt1;
 import com.elviocard.security.PasswordWrappingKey;
 import com.elviocard.security.PasswordWrapper;
+import com.elviocard.security.RecoveryWrapper;
+import com.elviocard.security.PasswordWrapperCodec;
 import com.elviocard.security.RecordEnvelope;
 import com.elviocard.security.RecordCodec;
 import com.elviocard.security.PasswordWrappingKey.Profile;
@@ -122,6 +124,38 @@ public class VerifyWlt1 {
             } catch (IllegalArgumentException expected) {}
         }
         System.out.println("PASS: JVM canonical codec, identity and payload rejection");
+        var decoder = Base64.getUrlDecoder();
+        String phrase = new String(decoder.decode(fields[0]), StandardCharsets.UTF_8);
+        UUID wrapper = UUID.fromString(fields[4]);
+        byte[] digest = decoder.decode(fields[20]);
+        byte[] wrapped = PasswordWrapperCodec.encode(new PasswordWrapper(vault, epoch, wrapper,
+                decoder.decode(fields[1]), decoder.decode(fields[12]), decoder.decode(fields[13]), decoder.decode(fields[14])));
+        if (!Arrays.equals(java.security.MessageDigest.getInstance("SHA-256").digest(wrapped), decoder.decode(fields[21])) ||
+                !Arrays.equals(v[0], PasswordWrapperCodec.recover(wrapped, phrase, wrapper, vault, epoch,
+                        object, revision, digest, wire))) throw new AssertionError("Wrapper checkpoint failed");
+        String w = new String(wrapped, StandardCharsets.UTF_8);
+        for (String bad : new String[]{w + " ", "{\"v\":1," + w.substring(1), w.replace("65536", "65537"),
+                w.replace("password", "recovery"), w.replace("argon2id", "argon2i"),
+                w.replace(wrapper.toString(), UUID.randomUUID().toString()), w.replace("ICEi", "ICE=")}) {
+            try {
+                PasswordWrapperCodec.recover(bad.getBytes(StandardCharsets.UTF_8), phrase, wrapper,
+                        vault, epoch, object, revision, digest, wire);
+                throw new AssertionError("Invalid wrapper accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        for (byte[] bad : new byte[][]{new byte[0], new byte[32]}) {
+            try {
+                PasswordWrapperCodec.recover(wrapped, phrase, wrapper, vault, epoch, object, revision, bad, wire);
+                throw new AssertionError("Invalid digest accepted");
+            } catch (IllegalArgumentException expected) {}
+        }
+        var unrelated = PasswordWrapper.wrap(new byte[32], phrase, vault, epoch);
+        try {
+            PasswordWrapperCodec.recover(PasswordWrapperCodec.encode(unrelated), phrase, unrelated.wrapper,
+                    vault, epoch, object, revision, digest, wire);
+            throw new AssertionError("Unrelated root accepted");
+        } catch (AEADBadTagException expected) {}
+        System.out.println("PASS: JVM canonical password wrapper and trusted record verification");
     }
 
     private static void rejectRecord(RecordEnvelope value, byte[] root) throws Exception {
@@ -129,6 +163,28 @@ public class VerifyWlt1 {
             value.open(root);
             throw new AssertionError("Unauthenticated record accepted");
         } catch (AEADBadTagException expected) {}
+    }
+
+    private static void recovery(String[] fields, byte[][] v) throws Exception {
+        UUID vault = UUID.fromString(fields[2]);
+        var fixture = new RecoveryWrapper(vault, 1, UUID.fromString(fields[22]), v[4], v[6], v[7]);
+        if (!Arrays.equals(fixture.unwrap(v[0], vault, 1), v[8])) throw new AssertionError("Recovery fixture");
+        byte[] secret = RecoveryWrapper.newSecret();
+        try {
+            var a = RecoveryWrapper.wrap(v[8], secret, vault, 1);
+            var b = RecoveryWrapper.wrap(v[8], secret, vault, 1);
+            if (a.wrapper.equals(b.wrapper) || Arrays.equals(a.nonce(), b.nonce()) ||
+                    !Arrays.equals(a.unwrap(secret, vault, 1), v[8])) throw new AssertionError("Recovery wrap");
+            try {
+                a.unwrap(v[0], vault, 1);
+                throw new AssertionError("Wrong recovery secret accepted");
+            } catch (AEADBadTagException expected) {}
+            try {
+                a.unwrap(secret, vault, 2);
+                throw new AssertionError("Wrong recovery epoch accepted");
+            } catch (IllegalArgumentException expected) {}
+        } finally { Arrays.fill(secret, (byte) 0); }
+        System.out.println("PASS: JVM recovery fixture, fresh wraps and wrong secret rejection");
     }
 
     public static void main(String[] args) throws Exception {
@@ -141,6 +197,7 @@ public class VerifyWlt1 {
             byte[][] v = Arrays.stream(line.split(" ")).map(Base64.getUrlDecoder()::decode)
                 .toArray(byte[][]::new);
             if (count == 0) record(fields, v);
+            if (count == 2) recovery(fields, v);
             byte[] key = Wlt1.derive(v[0], v[1], v[2]);
             if (!Arrays.equals(key, v[3])) throw new AssertionError("Derived key mismatch");
             byte[] plain = Wlt1.open(key, v[4], v[5], v[6], v[7]);
@@ -153,7 +210,7 @@ public class VerifyWlt1 {
                 count++;
             }
         }
-        if (count == 0) throw new AssertionError("No vectors");
+        if (count < 3) throw new AssertionError("Missing recovery vector");
         System.out.println("PASS: " + count + " JVM envelope and rejection checks");
     }
 }

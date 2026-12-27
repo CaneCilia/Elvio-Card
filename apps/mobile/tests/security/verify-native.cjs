@@ -30,6 +30,8 @@ const sample = [
   record.envelope.object_id,
   record.envelope.revision_id,
   record.digest,
+  password.digest,
+  load('recovery-wrapper').envelope.wrapper_id,
 ].join(' ');
 const input =
   [
@@ -107,6 +109,7 @@ try {
       dir,
       native + 'ios/Wlt1.swift',
       native + 'ios/RecordCodec.swift',
+      native + 'ios/DeviceDatabaseKey.swift',
       'main.swift',
       ...objects,
       '-o',
@@ -131,13 +134,23 @@ try {
       '-d',
       dir,
       native + 'android/com/elviocard/security/Wlt1.java',
+      native + 'android/com/elviocard/security/DatabaseKeyEnvelope.java',
+      native + 'android/com/elviocard/security/DatabaseKeyStore.java',
+      'VerifyDatabaseKey.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
+      native + 'android/com/elviocard/security/RecoveryWrapper.java',
+      native + 'android/com/elviocard/security/PasswordWrapperCodec.java',
       native + 'android/com/elviocard/security/RecordEnvelope.java',
       native + 'android/com/elviocard/security/RecordCodec.java',
       'VerifyWlt1.java',
     ]);
     run('java', ['-cp', dir + delimiter + jar, 'VerifyWlt1']);
+    run('java', [
+      '-cp',
+      dir + delimiter + jar,
+      'com.elviocard.security.VerifyDatabaseKey',
+    ]);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

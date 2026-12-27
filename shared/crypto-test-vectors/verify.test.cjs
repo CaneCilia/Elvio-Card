@@ -120,8 +120,10 @@ test('modified authenticated fields, ciphertext and tag fail', () => {
   }
 })
 
-function assemble(chunks) {
-  const manifest = JSON.parse(check(attachment.manifest))
+function assemble(chunks, supplied = attachment.manifest) {
+  // The reference digest comes from the trusted fixture, never from the received manifest.
+  assert.equal(hash(canonical(supplied.envelope)), attachment.manifest.digest)
+  const manifest = JSON.parse(check(supplied))
   const expected = attachment.manifest.envelope
   assert.equal(chunks.length, manifest.chunk_count)
   const parts = chunks.map((chunk, index) => {
@@ -146,4 +148,13 @@ test('attachment requires complete ordered authenticated chunks', () => {
   altered.envelope.ciphertext = 'AA'
   for (const invalid of [[a], [b,a], [a,a], [a,altered]])
     assert.throws(() => assemble(invalid))
+})
+
+test('attachment rejects substituted manifests even when the substitute authenticates', () => {
+  check(record)
+  assert.throws(() => assemble(attachment.chunks, record))
+  const altered = structuredClone(attachment.manifest)
+  altered.envelope.revision_id = record.envelope.revision_id
+  altered.digest = hash(canonical(altered.envelope))
+  assert.throws(() => assemble(attachment.chunks, altered))
 })

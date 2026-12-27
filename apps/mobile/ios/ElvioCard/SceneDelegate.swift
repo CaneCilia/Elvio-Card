@@ -6,6 +6,7 @@ import UIKit
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
   var reactNativeFactory: RCTReactNativeFactory?
+  private let privacyCover = UIView()
 
   func scene(
     _ scene: UIScene,
@@ -34,8 +35,29 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
       in: window,
       connectionOptions: connectionOptions
     )
+    privacyCover.backgroundColor = .black
+    privacyCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    privacyCover.accessibilityViewIsModal = true
+  }
 
+  func sceneWillResignActive(_ scene: UIScene) {
+    coverPreview()
+  }
 
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    coverPreview()
+  }
+
+  private func coverPreview() {
+    guard let window else { return }
+    // Cover the native window synchronously, even when the JS thread is busy.
+    privacyCover.frame = window.bounds
+    window.addSubview(privacyCover)
+    window.endEditing(true)
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    privacyCover.removeFromSuperview()
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

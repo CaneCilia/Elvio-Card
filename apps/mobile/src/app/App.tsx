@@ -15,7 +15,13 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { categories, visibleRecords } from '../features/dashboard/preview';
 
-function Dashboard({ close }: { close: () => void }) {
+function Dashboard({
+  close,
+  onActivity,
+}: {
+  close: () => void;
+  onActivity: () => void;
+}) {
   const [category, select] = useState('All');
   const [query, search] = useState('');
   const [expanded, expand] = useState('');
@@ -56,6 +62,7 @@ function Dashboard({ close }: { close: () => void }) {
         value={query}
         style={s.input}
         onChangeText={text => {
+          onActivity();
           search(text);
           expand('');
         }}
@@ -143,21 +150,38 @@ export default function App() {
     });
     return () => listener.remove();
   }, [guide, back]);
+  const dismiss = React.useCallback(() => {
+    setGuide(null);
+    show(false);
+  }, []);
+  const active = preview || guide !== null;
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onActivity = React.useCallback(() => {
+    if (!active) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(dismiss, 120_000);
+  }, [active, dismiss]);
+  useEffect(() => {
+    onActivity();
+    return () => clearTimeout(timer.current);
+  }, [onActivity]);
   useEffect(() => {
     const state = AppState.addEventListener('change', value => {
-      if (value !== 'active') {
-        setGuide(null);
-        show(false);
-      }
+      if (value !== 'active') dismiss();
     });
-    return () => state.remove();
-  }, []);
+    // Android can lose focus while the app remains active.
+    const blur = AppState.addEventListener('blur', dismiss);
+    return () => {
+      state.remove();
+      blur.remove();
+    };
+  }, [dismiss]);
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      <SafeAreaView style={s.screen}>
+      <SafeAreaView style={s.screen} onTouchStart={onActivity}>
         {preview ? (
-          <Dashboard close={() => show(false)} />
+          <Dashboard close={dismiss} onActivity={onActivity} />
         ) : guide && path && step ? (
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -176,7 +200,10 @@ export default function App() {
             </Text>
             <Text style={s.muted}>{step.body}</Text>
             {guide.path === 0 && guide.index === 0 ? (
-              <PasswordStep next={() => setGuide({ ...guide, index: 1 })} />
+              <PasswordStep
+                next={() => setGuide({ ...guide, index: 1 })}
+                onActivity={onActivity}
+              />
             ) : guide.index + 1 < path.steps.length ? (
               <Pressable
                 accessibilityRole="button"
