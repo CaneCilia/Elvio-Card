@@ -187,15 +187,51 @@ static class WindowsStorageTests
                         LocalNotes.FilterTitles(mixed, "demo@example").Length != 0 ||
                         LocalNotes.FilterTitles(mixed, "Fictional").Length != 0)
                         throw new Exception("Unexpected credential search results");
-                    Fails<InvalidOperationException>(() => notes.Body(login with { IsCredential = false }));
-                    Fails<InvalidOperationException>(() => notes.Save(login with { IsCredential = false }, "x", "y"));
+                    Fails<InvalidOperationException>(() => notes.Body(login with { Kind = VaultItemKind.Note }));
+                    Fails<InvalidOperationException>(() => notes.Save(login with { Kind = VaultItemKind.Note }, "x", "y"));
                     Fails<InvalidOperationException>(() => notes.SaveCredential(saved, "x", "y", secret));
                     Fails<ArgumentException>(() => notes.SaveCredential(login, "x", "y", ""));
                     Fails<InvalidDataException>(() => notes.SaveCredential(login, "x", "y", "CVV: 123"));
                     Fails<AuthenticationTagMismatchException>(() => notes.OpenCredential(login, phrase + "x"));
+                    var card = new IdentityCard("Employee badge", "Fictional \"Zoë\"", "Example office",
+                        "0072", "2024-02-29", "2030-05-01");
+                    foreach (var invalid in new[] {
+                        new IdentityCard("Badge", "Demo", "Office", "12345"),
+                        new IdentityCard("Badge", "Demo", "Office", "１２３４"),
+                        new IdentityCard("Badge", "Demo", "Office", "012"),
+                        new IdentityCard("Badge", "Demo", "Office", issuedOn: "2023-02-29"),
+                        new IdentityCard("Badge", "Demo", "Office", "", "2026-01-01", "2025-12-31"),
+                        new IdentityCard("Badge 1234 5678 9012", "Demo", "Office"),
+                        new IdentityCard("Badge", "Demo", "CVV 345"),
+                        new IdentityCard("Badge", " ", "Office") })
+                        Fails<ArgumentException>(() => notes.SaveIdentity(null, invalid));
+                    Fails<InvalidOperationException>(() => notes.SaveIdentity(saved, card));
+                    notes.SaveIdentity(null, card);
+                    var cards = notes.List();
+                    var badge = cards.Single(row => row.Kind == VaultItemKind.Identity);
+                    if (cards.Length != 3 || LocalNotes.FilterTitles(cards, "BADGE").Single() != badge ||
+                        new[] { "Zoë", "office", "0072", "2030" }.Any(q => LocalNotes.FilterTitles(cards, q).Length != 0))
+                        throw new Exception("Identity search exposed private fields");
+                    Fails<InvalidOperationException>(() => notes.Save(badge with { Kind = VaultItemKind.Note }, "a", "b"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenIdentity(badge, phrase + "x"));
                 }
                 using (var resumed = LocalNotes.Open(notesPath, phrase))
                 {
+                    var badge = resumed.List().Single(row => row.Kind == VaultItemKind.Identity);
+                    var card = resumed.OpenIdentity(badge, phrase);
+                    if (card.DocumentType != "Employee badge" || card.Holder != "Fictional \"Zoë\"" ||
+                        card.Issuer != "Example office" || card.Last4 != "0072" ||
+                        card.IssuedOn != "2024-02-29" || card.ExpiresOn != "2030-05-01")
+                        throw new Exception("Identity round trip failed");
+                    resumed.SaveIdentity(badge, new IdentityCard("Visitor badge", "Demo", "Office"));
+                    Fails<InvalidOperationException>(() => resumed.Delete(badge));
+                    var visitor = resumed.List().Single(row => row.Kind == VaultItemKind.Identity);
+                    var changed = resumed.OpenIdentity(visitor, phrase);
+                    if (visitor.Identity.ObjectId != badge.Identity.ObjectId || visitor.Title != "Visitor badge" ||
+                        changed.Last4 != "" || changed.IssuedOn != "" || changed.ExpiresOn != "")
+                        throw new Exception("Identity edit failed");
+                    resumed.Delete(visitor);
+                    Console.WriteLine("PASS identity validation, private search, reauthentication, reopen, edit and deletion");
                     var login = resumed.List().Single(row => row.IsCredential);
                     var fields = resumed.OpenCredential(login, phrase);
                     if (fields.Username != "demo@example.invalid" || fields.Password != "  Fictional \"clé\" 🔒  ")

@@ -8,7 +8,7 @@
                 <StackPanel x:Name="Choices" Spacing="14">
                     <TextBlock Text="Welcome to Elvio" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
-                               Text="Try encrypted notes and logins on this PC or explore the sample wallet. Use fictional data only." />
+                               Text="Try encrypted notes, logins and identity cards on this PC. Use fictional data only." />
                     <Button x:Name="LocalVault" Background="#87E6CC" Foreground="#101D25"
                             Padding="20,12" CornerRadius="20" Click="ShowVault" />
                     <Button x:Name="ShowButton" Content="View samples" Click="ShowPreview" />
@@ -66,19 +66,20 @@
                         <Button x:Name="SubmitVault" Background="#87E6CC" Foreground="#101D25" Padding="20,12" CornerRadius="20" Click="OpenVault" />
                     </StackPanel>
                     <StackPanel x:Name="NoteList" Spacing="12" Visibility="Collapsed">
-                        <TextBox x:Name="NoteSearch" PlaceholderText="Search titles and services" AutomationProperties.Name="Search titles and services"
+                        <TextBox x:Name="NoteSearch" PlaceholderText="Search titles, services and document types" AutomationProperties.Name="Search titles, services and document types"
                                  IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" MaxLength="128" TextChanged="FilterNotes" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="+ New note" Click="NewNote" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
                             <Button Content="+ New login" Click="NewLogin" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
+                            <Button Content="+ New ID" Click="NewIdentity" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
                         </StackPanel>
                         <TextBlock x:Name="NoteCount" Foreground="#C4D0D7" TextWrapping="Wrap" />
                         <StackPanel x:Name="NoteRows" Spacing="8" />
                     </StackPanel>
-                    <StackPanel x:Name="LoginPrompt" Spacing="12" Visibility="Collapsed">
-                        <PasswordBox x:Name="ReauthPassword" Header="Enter your test vault password to open this login" PasswordRevealMode="Hidden" />
+                    <StackPanel x:Name="RecordPrompt" Spacing="12" Visibility="Collapsed">
+                        <PasswordBox x:Name="ReauthPassword" Header="Enter your test vault password to open this record" PasswordRevealMode="Hidden" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="Open login" Click="OpenLogin" Background="#87E6CC" Foreground="#101D25" />
+                            <Button Content="Open record" Click="OpenProtectedRecord" Background="#87E6CC" Foreground="#101D25" />
                             <Button Content="Cancel" Click="CancelEdit" />
                         </StackPanel>
                     </StackPanel>

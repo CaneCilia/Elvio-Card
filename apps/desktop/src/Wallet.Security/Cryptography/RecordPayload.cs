@@ -39,7 +39,7 @@ internal static class RecordPayload
             Check(obj, schema);
             Canonical(bytes);
             // Keep older records readable for removal or correction.
-            if (forWrite && type.GetString() is "document" or "payment_reference" or "credential")
+            if (forWrite && type.GetString() is "document" or "payment_reference" or "credential" or "identity")
             {
                 Require(!PaymentContent.IsProhibited(obj.GetProperty("title").GetString()!));
                 foreach (var field in obj.GetProperty("fields").EnumerateObject())

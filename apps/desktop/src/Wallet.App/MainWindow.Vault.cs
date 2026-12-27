@@ -206,7 +206,9 @@ public sealed partial class MainWindow
     private void ClearEditor()
     {
         editing = null;
-        LoginPrompt.Visibility = Visibility.Collapsed;
+        RecordPrompt.Visibility = Visibility.Collapsed;
+        identityFields?.Clear();
+        identityFields = null;
         ReauthPassword.Password = "";
         if (loginPassword != null) loginPassword.Password = "";
         loginPassword = null;
@@ -239,11 +241,11 @@ public sealed partial class MainWindow
         VaultHeading.Text = "My vault";
         NoteList.Visibility = Visibility.Visible;
         NoteCount.Text = rows.Length switch { 0 when visibleNotes.Length > 0 => "No matching records.",
-            0 => "Add a fictional note or login to get started.",
+            0 => "Add a fictional note, login or identity card to get started.",
             1 => "1 encrypted record", _ => $"{rows.Length} encrypted records" };
         foreach (var item in rows.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase))
         {
-            var button = new Button { Content = (item.IsCredential ? "Login  ·  " : "Note  ·  ") + item.Title, Tag = item,
+            var button = new Button { Content = $"{item.Kind}  ·  {item.Title}", Tag = item,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 12, 16, 12) };
             button.Click += EditNote;
@@ -260,12 +262,12 @@ public sealed partial class MainWindow
     {
         if (notes is not { } active || sender is not Button { Tag: NoteSummary item }) return;
         if (busy || !CheckTimeout()) return;
-        if (item.IsCredential)
+        if (item.Kind != VaultItemKind.Note)
         {
             ClearEditor();
             editing = item;
             NoteList.Visibility = Visibility.Collapsed;
-            LoginPrompt.Visibility = Visibility.Visible;
+            RecordPrompt.Visibility = Visibility.Visible;
             VaultHeading.Text = item.Title;
             VaultStatus.Text = "";
             VaultScroll.ChangeView(null, 0, null);
@@ -280,14 +282,17 @@ public sealed partial class MainWindow
         if (!busy && CheckTimeout()) ShowEditor(null, "", "");
     }
 
-    private async void OpenLogin(object sender, RoutedEventArgs args)
+    private async void OpenProtectedRecord(object sender, RoutedEventArgs args)
     {
-        if (notes is not { } active || editing is not { IsCredential: true } item || busy) return;
+        if (notes is not { } active || editing is not { } item || busy) return;
         var password = ReauthPassword.Password;
         ReauthPassword.Password = "";
         if (password.Length == 0) { VaultStatus.Text = "Enter your vault password."; return; }
-        await RunVault(() => active.OpenCredential(item, password),
-            details => ShowEditor(item, details.Username, details.Password));
+        if (item.Kind == VaultItemKind.Identity)
+            await RunVault(() => active.OpenIdentity(item, password), card => ShowIdentity(item, card));
+        else if (item.IsCredential)
+            await RunVault(() => active.OpenCredential(item, password),
+                details => ShowEditor(item, details.Username, details.Password));
     }
 
     private void ShowEditor(NoteSummary? item, string body, string? password = null)
@@ -328,7 +333,13 @@ public sealed partial class MainWindow
 
     private async void SaveNote(object sender, RoutedEventArgs args)
     {
-        if (notes is not { } active || titleBox == null || bodyBox == null) return;
+        if (notes is not { } active) return;
+        if (identityFields != null)
+        {
+            await SaveIdentity(active, editing, identityFields.Value());
+            return;
+        }
+        if (titleBox == null || bodyBox == null) return;
         var title = titleBox.Text;
         var text = bodyBox.Text;
         var item = editing;

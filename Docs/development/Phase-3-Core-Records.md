@@ -16,10 +16,18 @@ The editor supports service name, username and password. The service name double
 
 The Windows storage runner verified mixed notes and logins, Unicode and password whitespace, rejection of wrong passwords and record type changes, title-only search, stale deletion rejection, edits and deletion across sessions. This does not establish that managed strings are erased from memory.
 
+## Windows identity cards
+
+The editor uses the V1 identity schema with the document type as the searchable title. Holder and issuer are required. Only the last four ASCII digits of an identifier are supported, and this masked field may be left empty. Optional issue and expiry dates must be valid calendar dates in chronological order. There is no image or attachment input.
+
+Opening a saved card requires the vault password again. As a precaution the editor rejects more than four digits in each descriptive field. This can reject legitimate labels and cannot detect all identifiers disguised as text. Never enter full IDs or real data.
+
+Windows storage tests covered mixed records, search exclusions, wrong passwords, Unicode, leading zeros, invalid dates and identifiers, type changes, reopening, edits, stale deletion and deletion. Interactive verification of the ID editor and its lock behavior is pending.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
 - Exercise the credential prompt, password masking and lock during pending reauthentication in WinUI.
-- Add encrypted identity and payment-reference editors with masked lists, safe search and authenticated reveal where required.
+- Add the encrypted payment-reference editor with a masked list, safe search and authenticated reveal.
 - Apply equivalent controls to native mobile writes. Keep file imports and OCR disabled until their content checks and parser review are complete.
 - Complete PM-01 and PM-02 across supported platforms, test encrypted record creation, editing, deletion and search, and obtain privacy and data-policy approval.
