@@ -31,6 +31,12 @@ public sealed class LocalNotes : IDisposable
     public NoteSummary[] List() => session.List((id, bytes) =>
         new NoteSummary(id, Read(bytes, obj => obj.GetProperty("title").GetString()!))).ToArray();
 
+    public static NoteSummary[] FilterTitles(NoteSummary[] rows, string query)
+    {
+        var term = query.Trim().Normalize();
+        return rows.Where(row => row.Title.Normalize().Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
     public string Body(NoteSummary note) => Read(session.Load(note.Identity), obj =>
         obj.GetProperty("fields").GetProperty("notes").GetString()!);
 

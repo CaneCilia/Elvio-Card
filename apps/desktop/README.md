@@ -18,6 +18,8 @@ Launch `bin/ElvioCard/Wallet.App.exe` and keep all files in its folder together.
 
 ## Test the notes vault
 
+Use fictional data only. Before saving, check the note for payment details and tick the confirmation box. Editing the title or body resets the confirmation. Search matches titles in the unlocked list. Lock clears the query and results. See the [Phase 3 notes](../../Docs/development/Phase-3-Core-Records.md) for detection limitations.
+
 Choose **Create test vault** and enter a made-up password of at least 15 characters twice. Add a fictional note, save it and select its title to edit it. Deletion requires confirmation and leaves encrypted history in the database. **Lock** or Escape closes the session. Choose **Unlock test vault** to reopen it. Unsaved changes are discarded when the window loses focus or after two minutes of inactivity.
 
 The app keeps one test vault in `%LOCALAPPDATA%\ElvioCard\TestNotes-v1`. Both the SQLCipher database and the current-user DPAPI file are required. The app reads the vault ID from the local DPAPI file. It cannot detect replacement of the entire directory with an older valid copy. There is no password reset, backup or recovery. Keep real data out of this prototype.

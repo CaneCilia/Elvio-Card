@@ -167,6 +167,18 @@ static class WindowsStorageTests
                     Fails<ArgumentException>(() => notes.Save(null, " ", body));
                     Fails<ArgumentException>(() => notes.Save(null, title, new string('x', 8193)));
                     notes.Save(null, title, body);
+                    Fails<InvalidDataException>(() => notes.Save(null, "Synthetic", "4111 1111 1111 1111"));
+                    Fails<InvalidDataException>(() => notes.Save(null, "OTP: 123456", body));
+                    var saved = notes.List().Single();
+                    Fails<InvalidDataException>(() => notes.Save(saved, title, "PIN: 1234"));
+                    if (notes.Body(saved) != body) throw new Exception("Rejected edit changed the note");
+                    var examples = new[] { saved, new NoteSummary(saved.Identity, "Caf\u00e9") };
+                    if (LocalNotes.FilterTitles(examples, "  TRIP  ").Single() != saved ||
+                        LocalNotes.FilterTitles(examples, "CAFE\u0301").Single() != examples[1] ||
+                        LocalNotes.FilterTitles(examples, "First line").Length != 0 ||
+                        LocalNotes.FilterTitles(examples, " ").Length != 2)
+                        throw new Exception("Note title search failed");
+                    Console.WriteLine("PASS title search and rejection of prohibited note inserts and edits");
                 }
                 using var unlocked = LocalNotes.Open(notesPath, phrase);
                 var item = unlocked.List().Single();

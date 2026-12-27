@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.Win32;
 using Wallet.Application.Services;
 using Wallet.Infrastructure.Database;
+using Wallet.Security;
 using VirtualKey = Windows.System.VirtualKey;
 
 namespace Wallet.App;
@@ -26,6 +27,7 @@ public sealed partial class MainWindow
     private readonly DispatcherQueue ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
     private LocalNotes? notes;
     private NoteSummary? editing;
+    private NoteSummary[] visibleNotes = [];
     private TextBox? titleBox, bodyBox;
     private long lastActivity;
     private int generation;
@@ -118,6 +120,8 @@ public sealed partial class MainWindow
             VaultPassword.Password = VaultRepeat.Password = "";
             ClearEditor();
             NoteList.Visibility = Visibility.Collapsed;
+            visibleNotes = [];
+            NoteSearch.Text = "";
             NoteRows.Children.Clear();
             NoteCount.Text = VaultStatus.Text = "";
             Welcome.Visibility = Visibility.Visible;
@@ -205,16 +209,32 @@ public sealed partial class MainWindow
         if (bodyBox != null) bodyBox.Text = "";
         titleBox = bodyBox = null;
         NoteFields.Children.Clear();
+        NoteConfirmation.IsChecked = false;
         NoteEditor.Visibility = ConfirmDelete.Visibility = Visibility.Collapsed;
     }
 
     private void ShowNotes(NoteSummary[] rows)
     {
         ClearEditor();
+        visibleNotes = rows;
+        NoteSearch.Text = "";
+        RenderNotes();
+        VaultScroll.ChangeView(null, 0, null);
+    }
+
+    private void FilterNotes(object sender, TextChangedEventArgs args)
+    {
+        if (notes != null && NoteList.Visibility == Visibility.Visible) RenderNotes();
+    }
+
+    private void RenderNotes()
+    {
+        var rows = LocalNotes.FilterTitles(visibleNotes, NoteSearch.Text);
         NoteRows.Children.Clear();
         VaultHeading.Text = "My notes";
         NoteList.Visibility = Visibility.Visible;
-        NoteCount.Text = rows.Length switch { 0 => "No notes yet. Add a fictional note to get started.",
+        NoteCount.Text = rows.Length switch { 0 when visibleNotes.Length > 0 => "No matching notes.",
+            0 => "No notes yet. Add a fictional note to get started.",
             1 => "1 encrypted note", _ => $"{rows.Length} encrypted notes" };
         foreach (var item in rows.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase))
         {
@@ -224,7 +244,6 @@ public sealed partial class MainWindow
             button.Click += EditNote;
             NoteRows.Children.Add(button);
         }
-        VaultScroll.ChangeView(null, 0, null);
     }
 
     private void NewNote(object sender, RoutedEventArgs args)
@@ -255,6 +274,8 @@ public sealed partial class MainWindow
             IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
         NoteFields.Children.Add(titleBox);
         NoteFields.Children.Add(bodyBox);
+        titleBox.TextChanged += (_, _) => NoteConfirmation.IsChecked = false;
+        bodyBox.TextChanged += (_, _) => NoteConfirmation.IsChecked = false;
         VaultScroll.ChangeView(null, 0, null);
         titleBox.Focus(FocusState.Programmatic);
     }
@@ -274,6 +295,16 @@ public sealed partial class MainWindow
             title.EnumerateRunes().Count() > 128 || text.EnumerateRunes().Count() > 8192)
         {
             VaultStatus.Text = "Fill in both fields within the displayed limits.";
+            return;
+        }
+        if (PaymentContent.IsProhibited(title) || PaymentContent.IsProhibited(text))
+        {
+            VaultStatus.Text = "Remove possible payment details from the title or note before saving.";
+            return;
+        }
+        if (NoteConfirmation.IsChecked != true)
+        {
+            VaultStatus.Text = "Check the note for payment details and confirm before saving.";
             return;
         }
         await RunVault(() => { active.Save(item, title, text); return active.List(); }, ShowNotes);
