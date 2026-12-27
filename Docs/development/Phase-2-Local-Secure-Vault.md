@@ -1,6 +1,6 @@
 # Phase 2 - Local secure vault
 
-**Status** - Windows supports a local test vault for encrypted fictional notes. The mobile UI uses sample data. Windows and host JVM checks passed. The iOS implementation awaits compilation and testing.
+**Status** - In progress. Windows supports a local test vault for fictional notes. The mobile UI uses sample data. See the [test evidence and outstanding checks](../../security/test-evidence/phase-2.md). No platform is approved for live data.
 
 Build an offline vault that users can create, unlock, lock and recover without a cloud account. Use synthetic data until independent security review is complete. Defer platform installation, signing profiles and environment configuration.
 
@@ -26,12 +26,15 @@ Build an offline vault that users can create, unlock, lock and recover without a
 - [ ] Run the Swift codec checks on macOS and verify schema packaging on both mobile platforms.
 - [x] Verify canonical password wrappers and recovered keys against a trusted record checkpoint on Windows and the host JVM.
 - [x] Create and verify an empty Windows SQLCipher vault with a DPAPI-protected local checkpoint using synthetic data.
-- [ ] Verify the Swift checkpoint path and implement mobile protected storage.
+- [x] Add native database key components for Android Keystore and iOS Keychain. Test Android envelope handling on a software provider.
+- [ ] Verify the Swift checkpoint path, exercise both device key stores and connect native encrypted mobile vault sessions.
 - [x] Persist encrypted Windows record revisions and single-parent tombstones. Reject stale edits and roll back failed inserts.
-- [ ] Protect revision heads against rollback and rotate checkpoints. Test process interruption, active journals, temporary files and logs for plaintext.
+- [x] Rotate Windows history checkpoints and reject separate database or checkpoint rollback. Test interruption of a SQLCipher writer and scan an active rollback journal for synthetic markers.
+- [ ] Test full storage lifecycle, OS temporary files, caches, dumps and logs. Review rollback boundaries and power loss.
 - [x] Connect Windows test notes to creation, password unlock, editing, deletion and manual and idle locking.
 - [ ] Test Windows deactivation, suspend, user switching and lock during pending operations. Implement mobile lifecycle locking.
-- [ ] Generate a recovery secret and implement encrypted backup export and offline restore.
+- [x] Generate independent recovery secrets and test WLT1 recovery wrapping on Windows and host JVM. The Swift implementation awaits verification.
+- [ ] Review the [backup and recovery kit draft](../../shared/crypto-spec/Backup-Format.md), then implement kit confirmation, encrypted export and offline restore.
 - [ ] Test interoperability, wrong passwords, tampered records, interrupted writes and recovery failures.
 
 ## Completion criteria
@@ -71,11 +74,15 @@ The Windows library uses a separate local confirmation value for an empty vault.
 
 Current-user DPAPI protects an independent database key, the vault and wrapper IDs, confirmation value and wrapper digest. SQLCipher stores the initial epoch, versions, digest and canonical password wrapper. Creation writes a transaction in a sibling staging folder, verifies the closed database by reopening it, then renames the folder without replacing existing data. The caller supplies a private parent directory and must retain the expected vault ID independently.
 
-The Windows test verified password rejection, refusal to overwrite, an unkeyed read failure, missing files, altered database and DPAPI bytes, and absence of sample plaintext markers in the two closed files. It found no remaining journal after clean close. Live journal inspection, crash recovery, full directory rollback, credential rotation, dependency review and cross-user testing remain open.
+The Windows test verified password rejection, refusal to overwrite, an unkeyed read failure, missing files, altered database and DPAPI bytes, and absence of sample plaintext markers in the two closed files. It found no remaining journal after clean close. The interruption test also checks the open files during an uncommitted write.
 
 ## Windows record storage
 
-The first writable unlock upgrades an empty prototype database to SQLite user version 1 in a transaction. Each write appends an immutable encrypted revision. A current revision has no successor. Each edit and deletion checks the expected revision and authenticates its bytes and parent inside an immediate transaction. The single-writer history model allows one successor per parent. It does not implement synchronization or merge conflicts.
+The first writable unlock upgrades the prototype database to SQLite user version 2. The current history of a legacy vault becomes its initial baseline. This cannot detect earlier rollback. Each write appends an immutable encrypted revision. A current revision has no successor. Each edit and deletion checks the expected revision and authenticates its bytes and parent inside an immediate transaction. The single-writer history model allows one successor per parent. It does not implement synchronization or merge conflicts.
+
+The local DPAPI file retains its 128-byte prefix and appends a 32-byte SHA-256 history digest. Hash the ordered sequence of header and envelope digest pairs, sorted by binary revision ID. Each header is the UTF-8 JSON array of object ID, revision ID and nullable parent ID. Each operation scans all revisions, including tombstones. This is intended for small test vaults.
+
+Under the SQLite writer lock, publish both old and proposed digests before committing. Reacquire the lock after commit and keep only the digest matching the database. A pending file after interruption allows either state until reconciliation. Read-only verification does not finalize it. A failure after commit can leave a saved edit even if the caller sees an error. Reopen and inspect before retrying. Replaying a matching pair of files remains undetectable without independent trusted state.
 
 Deletion hides a record using an authenticated single-parent tombstone. Encrypted history remains on disk with no automatic purge. Two open sessions were tested with interleaved edits, stale writes, deletion and reopening. An injected SQL failure after insertion rolled back the change. A substituted envelope failed authentication and identity checks before use. These tests do not simulate power loss or prove freshness if an entire valid older history is restored.
 
