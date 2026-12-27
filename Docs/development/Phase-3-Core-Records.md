@@ -24,10 +24,24 @@ Opening a saved card requires the vault password again. As a precaution the edit
 
 Windows storage tests covered mixed records, search exclusions, wrong passwords, Unicode, leading zeros, invalid dates and identifiers, type changes, reopening, edits, stale deletion and deletion. Interactive verification of the ID editor and its lock behavior is pending.
 
+## Work update for 2026-12-27 – Windows payment references
+
+The Windows test vault now supports four record types together. Choose **+ Payment reference** to add an issuer, optional nickname, exactly four ASCII digits and an expiry month and year. A saved reference requires vault password verification before viewing, editing or deleting it. The last four digits are masked in the editor. The unlocked list and search use the nickname, falling back to the issuer when the nickname is blank.
+
+The editor deliberately excludes full card numbers, security codes, PINs, one-time passwords, attachments and free-form notes. It rejects numeric characters in issuer names and nicknames, which can exclude legitimate names. The year range follows the V1 schema from 2000 through 2199. Expired references are allowed. This prototype cannot make payments. Use fictional records only.
+
+The Windows x64 Debug build succeeded with zero warnings and errors. The Windows storage suite passed with notes, logins, identity cards and payment references in one temporary SQLCipher vault. It checked the following cases.
+
+- Reopen with leading zeros and a Unicode nickname intact, then edit, remove the nickname and verify the issuer fallback.
+- Reject wrong passwords, record type changes, stale deletions, invalid expiry values, full card numbers, non-ASCII digits and prohibited text in labels.
+- Keep the digits, expiry and issuer out of search when a nickname is present. Confirm deletion across a subsequent reopen.
+
+For the interactive check, add a fictional reference, change a field after confirming and verify that confirmation resets. Search for the nickname, reopen the record, check password masking and lock while the editor is open. Reopen the vault and verify the search and editor are clear. Repeat with a blank nickname. These UI checks are pending.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
 - Exercise the credential prompt, password masking and lock during pending reauthentication in WinUI.
-- Add the encrypted payment-reference editor with a masked list, safe search and authenticated reveal.
+- Verify payment-reference entry, expiry selectors, reveal and lock behavior interactively.
 - Apply equivalent controls to native mobile writes. Keep file imports and OCR disabled until their content checks and parser review are complete.
 - Complete PM-01 and PM-02 across supported platforms, test encrypted record creation, editing, deletion and search, and obtain privacy and data-policy approval.

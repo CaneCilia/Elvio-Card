@@ -6,7 +6,7 @@ using Wallet.Security.Cryptography;
 
 namespace Wallet.Infrastructure.Database;
 
-public enum VaultItemKind { Note, Login, Identity }
+public enum VaultItemKind { Note, Login, Identity, Payment }
 
 public sealed record NoteSummary(RecordIdentity Identity, string Title, VaultItemKind Kind = VaultItemKind.Note)
 {
@@ -47,6 +47,7 @@ public sealed partial class LocalNotes : IDisposable
         "document" => VaultItemKind.Note,
         "credential" => VaultItemKind.Login,
         "identity" => VaultItemKind.Identity,
+        "payment_reference" => VaultItemKind.Payment,
         _ => throw new NotSupportedException("Unsupported record type.")
     };
 
@@ -94,6 +95,7 @@ public sealed partial class LocalNotes : IDisposable
                     fields.GetProperty("service").ValueEquals(obj.GetProperty("title").GetString()),
                 "identity" => fields.GetProperty("document_type").ValueEquals(obj.GetProperty("title").GetString()) &&
                     IdentityCard.FromFields(fields).ValidationError() == null,
+                "payment_reference" => PaymentReference.Supports(fields, obj.GetProperty("title")),
                 _ => false
             };
             if (!supported || obj.GetProperty("attachment_refs").GetArrayLength() != 0 ||

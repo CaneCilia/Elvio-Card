@@ -209,6 +209,8 @@ public sealed partial class MainWindow
         RecordPrompt.Visibility = Visibility.Collapsed;
         identityFields?.Clear();
         identityFields = null;
+        paymentFields?.Clear();
+        paymentFields = null;
         ReauthPassword.Password = "";
         if (loginPassword != null) loginPassword.Password = "";
         loginPassword = null;
@@ -241,7 +243,7 @@ public sealed partial class MainWindow
         VaultHeading.Text = "My vault";
         NoteList.Visibility = Visibility.Visible;
         NoteCount.Text = rows.Length switch { 0 when visibleNotes.Length > 0 => "No matching records.",
-            0 => "Add a fictional note, login or identity card to get started.",
+            0 => "Choose a record type above to add your first fictional record.",
             1 => "1 encrypted record", _ => $"{rows.Length} encrypted records" };
         foreach (var item in rows.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase))
         {
@@ -290,6 +292,8 @@ public sealed partial class MainWindow
         if (password.Length == 0) { VaultStatus.Text = "Enter your vault password."; return; }
         if (item.Kind == VaultItemKind.Identity)
             await RunVault(() => active.OpenIdentity(item, password), card => ShowIdentity(item, card));
+        else if (item.Kind == VaultItemKind.Payment)
+            await RunVault(() => active.OpenPayment(item, password), card => ShowPayment(item, card));
         else if (item.IsCredential)
             await RunVault(() => active.OpenCredential(item, password),
                 details => ShowEditor(item, details.Username, details.Password));
@@ -334,6 +338,11 @@ public sealed partial class MainWindow
     private async void SaveNote(object sender, RoutedEventArgs args)
     {
         if (notes is not { } active) return;
+        if (paymentFields != null)
+        {
+            await SavePayment(active, editing, paymentFields.Value());
+            return;
+        }
         if (identityFields != null)
         {
             await SaveIdentity(active, editing, identityFields.Value());

@@ -214,10 +214,40 @@ static class WindowsStorageTests
                         throw new Exception("Identity search exposed private fields");
                     Fails<InvalidOperationException>(() => notes.Save(badge with { Kind = VaultItemKind.Note }, "a", "b"));
                     Fails<AuthenticationTagMismatchException>(() => notes.OpenIdentity(badge, phrase + "x"));
+                    var payment = new PaymentReference("Fictional Bank", "0039", 12, 2037, "Café travel");
+                    foreach (var invalid in new PaymentReference[] {
+                        new("Bank", "4111111111111111", 1, 2030), new("Bank", "１２３４", 1, 2030),
+                        new("Bank", "123", 1, 2030), new("Bank", "1234", 0, 2030),
+                        new("Bank", "1234", 13, 2030), new("Bank", "1234", 1, 1999),
+                        new("Bank", "1234", 1, 2200), new("CVV 123", "1234", 1, 2030),
+                        new("Bank", "1234", 1, 2030, "4111 1111 1111 1111"), new(" ", "1234", 1, 2030) })
+                        Fails<ArgumentException>(() => notes.SavePayment(null, invalid));
+                    Fails<InvalidOperationException>(() => notes.SavePayment(badge, payment));
+                    notes.SavePayment(null, payment);
+                    var all = notes.List();
+                    var reference = all.Single(row => row.Kind == VaultItemKind.Payment);
+                    if (all.Length != 4 || LocalNotes.FilterTitles(all, "TRAVEL").Single() != reference ||
+                        new[] { "Fictional Bank", "0039", "2037" }.Any(q => LocalNotes.FilterTitles(all, q).Length != 0))
+                        throw new Exception("Unexpected payment search results");
+                    Fails<InvalidOperationException>(() => notes.Save(reference with { Kind = VaultItemKind.Note }, "x", "y"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenPayment(reference, phrase + "x"));
                 }
                 using (var resumed = LocalNotes.Open(notesPath, phrase))
                 {
                     var badge = resumed.List().Single(row => row.Kind == VaultItemKind.Identity);
+                    var reference = resumed.List().Single(row => row.Kind == VaultItemKind.Payment);
+                    var payment = resumed.OpenPayment(reference, phrase);
+                    if (payment.Issuer != "Fictional Bank" || payment.Nickname != "Café travel" ||
+                        payment.Last4 != "0039" || payment.ExpiryMonth != 12 || payment.ExpiryYear != 2037)
+                        throw new Exception("Payment reference round trip failed");
+                    resumed.SavePayment(reference, new PaymentReference("Demo Bank", "0001", 1, 2038));
+                    Fails<InvalidOperationException>(() => resumed.Delete(reference));
+                    var replacement = resumed.List().Single(row => row.Kind == VaultItemKind.Payment);
+                    if (replacement.Title != "Demo Bank" || replacement.Identity.ObjectId != reference.Identity.ObjectId ||
+                        resumed.OpenPayment(replacement, phrase).Last4 != "0001")
+                        throw new Exception("Payment reference edit failed");
+                    resumed.Delete(replacement);
+                    Console.WriteLine("PASS payment validation, private search, reauthentication, reopen, edit and deletion");
                     var card = resumed.OpenIdentity(badge, phrase);
                     if (card.DocumentType != "Employee badge" || card.Holder != "Fictional \"Zoë\"" ||
                         card.Issuer != "Example office" || card.Last4 != "0072" ||

@@ -8,7 +8,7 @@
                 <StackPanel x:Name="Choices" Spacing="14">
                     <TextBlock Text="Welcome to Elvio" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
-                               Text="Try encrypted notes, logins and identity cards on this PC. Use fictional data only." />
+                               Text="Try encrypted notes, logins, identity cards and payment references on this PC. Use fictional data only." />
                     <Button x:Name="LocalVault" Background="#87E6CC" Foreground="#101D25"
                             Padding="20,12" CornerRadius="20" Click="ShowVault" />
                     <Button x:Name="ShowButton" Content="View samples" Click="ShowPreview" />
@@ -66,13 +66,22 @@
                         <Button x:Name="SubmitVault" Background="#87E6CC" Foreground="#101D25" Padding="20,12" CornerRadius="20" Click="OpenVault" />
                     </StackPanel>
                     <StackPanel x:Name="NoteList" Spacing="12" Visibility="Collapsed">
-                        <TextBox x:Name="NoteSearch" PlaceholderText="Search titles, services and document types" AutomationProperties.Name="Search titles, services and document types"
+                        <TextBox x:Name="NoteSearch" PlaceholderText="Search record titles" AutomationProperties.Name="Search record titles"
                                  IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" MaxLength="128" TextChanged="FilterNotes" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="+ New note" Click="NewNote" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
-                            <Button Content="+ New login" Click="NewLogin" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
-                            <Button Content="+ New ID" Click="NewIdentity" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
-                        </StackPanel>
+                        <Grid ColumnSpacing="8" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button Content="+ New note" Click="NewNote" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Column="1" Content="+ New login" Click="NewLogin" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Row="1" Content="+ New ID" Click="NewIdentity" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Row="1" Grid.Column="1" Content="+ Payment reference" Click="NewPayment" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                        </Grid>
                         <TextBlock x:Name="NoteCount" Foreground="#C4D0D7" TextWrapping="Wrap" />
                         <StackPanel x:Name="NoteRows" Spacing="8" />
                     </StackPanel>
@@ -87,7 +96,7 @@
                         <StackPanel x:Name="NoteFields" Spacing="12" />
                         <TextBlock Text="Use fictional data only. Automatic checks can miss payment details." TextWrapping="Wrap" Foreground="#C4D0D7" />
                         <CheckBox x:Name="NoteConfirmation">
-                            <TextBlock Text="I checked for card numbers, security codes, PINs and one-time passwords and removed them." TextWrapping="Wrap" />
+                            <TextBlock Text="I checked that this record contains no full card numbers, security codes, PINs or one-time passwords." TextWrapping="Wrap" />
                         </CheckBox>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="Save" Click="SaveNote" Background="#87E6CC" Foreground="#101D25" />
