@@ -12,9 +12,11 @@ jest.mock('react-native-safe-area-context', () => {
 beforeEach(() => {
   jest
     .spyOn(AppState, 'addEventListener')
+    .mockClear()
     .mockReturnValue({ remove: jest.fn() });
 });
 afterEach(() => {
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -67,6 +69,78 @@ const pressButton = async (tree: Renderer.ReactTestRenderer, label: string) => {
     button.props.onPress();
   });
 };
+
+it.each(['blur', 'inactive'] as const)(
+  'discards a visible sample password on %s',
+  async event => {
+    const listener = jest.spyOn(AppState, 'addEventListener');
+    let tree!: Renderer.ReactTestRenderer;
+    await Renderer.act(() => {
+      tree = Renderer.create(<App />);
+    });
+    await pressButton(tree, 'Create a vault');
+    await pressButton(tree, 'Show passwords');
+    const field = () =>
+      tree.root.findByProps({ accessibilityLabel: 'Sample master password' })
+        .props;
+    await Renderer.act(() => {
+      field().onChangeText('A sample phrase');
+    });
+    expect(field().value).toBe('A sample phrase');
+    const change = listener.mock.calls.find(call => call[0] === 'change')![1];
+    await Renderer.act(() => {
+      if (event === 'blur') {
+        const blur = listener.mock.calls.find(call => call[0] === 'blur')![1];
+        blur();
+      } else {
+        change('inactive');
+      }
+      change('active');
+    });
+    expect(JSON.stringify(tree.toJSON())).toContain('Welcome to Elvio');
+    await pressButton(tree, 'Create a vault');
+    expect(field().value).toBe('');
+    expect(field().secureTextEntry).toBe(true);
+    await Renderer.act(() => tree.unmount());
+  },
+);
+
+it.each([
+  ['Create a vault', 'Sample master password'],
+  ['View samples', 'Search samples'],
+])('resets the two-minute idle timeout during %s', async (choice, label) => {
+  jest.useFakeTimers();
+  let tree!: Renderer.ReactTestRenderer;
+  await Renderer.act(() => {
+    tree = Renderer.create(<App />);
+  });
+  const advance = async (ms: number) => {
+    await Renderer.act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+  };
+  const field = () =>
+    tree.root.findByProps({ accessibilityLabel: label }).props;
+  await pressButton(tree, choice);
+  await advance(90_000);
+  await Renderer.act(() => {
+    field().onChangeText('Temporary input');
+  });
+  await advance(90_000);
+  expect(field().value).toBe('Temporary input');
+  await Renderer.act(() => {
+    tree.root
+      .find(node => typeof node.props.onTouchStart === 'function')
+      .props.onTouchStart();
+  });
+  await advance(119_999);
+  expect(field().value).toBe('Temporary input');
+  await advance(1);
+  expect(JSON.stringify(tree.toJSON())).toContain('Welcome to Elvio');
+  await pressButton(tree, choice);
+  expect(field().value).toBe('');
+  await Renderer.act(() => tree.unmount());
+});
 
 it.each([
   ['Create a vault', 'Choose a master password', 'Prepare for recovery'],
