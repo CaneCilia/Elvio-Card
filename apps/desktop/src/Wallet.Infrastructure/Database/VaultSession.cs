@@ -13,22 +13,30 @@ public sealed class VaultSession : IDisposable
     private readonly Guid vault;
     private bool locked;
 
-    internal VaultSession(SqliteConnection connection, byte[] key, Guid id, bool writable)
+    private readonly string directory;
+    private readonly byte[] binding;
+
+    internal VaultSession(SqliteConnection connection, byte[] key, Guid id, bool writable,
+        string folder, byte[] anchorBinding)
     {
         db = connection;
         root = key;
         vault = id;
-        if (!writable) return;
+        directory = folder;
+        binding = anchorBinding;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;";
         cmd.ExecuteNonQuery();
-        using var tx = db.BeginTransaction(deferred: false);
+        using var tx = db.BeginTransaction(deferred: !writable);
         cmd.Transaction = tx;
         cmd.CommandText = "PRAGMA user_version";
-        switch (cmd.ExecuteScalar())
+        var version = (long)cmd.ExecuteScalar()!;
+        switch (version)
         {
+            case 0L when !writable:
+                CheckHistory(SHA256.HashData(ReadOnlySpan<byte>.Empty), writable: false, legacy: true);
+                return;
             case 0L:
-                // Upgrade the original empty prototype without modifying its wrapper or anchor.
                 cmd.CommandText = """
                     CREATE TABLE revisions (
                         object_id TEXT NOT NULL,
@@ -43,10 +51,43 @@ public sealed class VaultSession : IDisposable
                     """;
                 cmd.ExecuteNonQuery();
                 break;
-            case 1L: break;
+            case 1L or 2L: break;
             default: throw new NotSupportedException("Unsupported local storage version.");
         }
+        CheckHistory(History(tx), writable: writable, legacy: version < 2);
+        if (writable && version < 2)
+        {
+            cmd.CommandText = "PRAGMA user_version=2";
+            cmd.ExecuteNonQuery();
+        }
         tx.Commit();
+    }
+
+    private void CheckHistory(byte[] current, byte[]? proposed = null, bool writable = true, bool legacy = false)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        SqlCipherDatabase.CheckHistory(directory, binding, current, proposed, writable, legacy);
+    }
+
+    // Hash fixed-size row digests in deterministic order, including deleted and superseded revisions.
+    private byte[] History(SqliteTransaction tx)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT object_id, revision_id, parent_id, envelope FROM revisions ORDER BY revision_id COLLATE BINARY
+            """;
+        using var rows = cmd.ExecuteReader();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        while (rows.Read())
+        {
+            var header = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new string?[] {
+                rows.GetString(0), rows.GetString(1), rows.IsDBNull(2) ? null : rows.GetString(2)
+            });
+            hash.AppendData(SHA256.HashData(header));
+            hash.AppendData(SHA256.HashData((byte[])rows[3]));
+        }
+        return hash.GetHashAndReset();
     }
 
     public void Dispose()
@@ -75,21 +116,26 @@ public sealed class VaultSession : IDisposable
         return (id, payload);
     }
 
-    public IReadOnlyList<RecordIdentity> List()
+    public IReadOnlyList<RecordIdentity> List() => List((id, _) => id);
+
+    internal IReadOnlyList<T> List<T>(Func<RecordIdentity, byte[], T> select)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(locked, this);
+            using var tx = db.BeginTransaction(deferred: false);
+            CheckHistory(History(tx));
             using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
             cmd.CommandText = Heads + " ORDER BY r.object_id";
             using var reader = cmd.ExecuteReader();
-            var result = new List<RecordIdentity>();
+            var result = new List<T>();
             while (reader.Read())
             {
                 var (id, payload) = Authenticate(reader);
                 if (payload == null) continue;
-                CryptographicOperations.ZeroMemory(payload);
-                result.Add(id);
+                try { result.Add(select(id, payload)); }
+                finally { CryptographicOperations.ZeroMemory(payload); }
             }
             return result;
         }
@@ -101,7 +147,9 @@ public sealed class VaultSession : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(locked, this);
-            return ReadCurrent(expected, null);
+            using var tx = db.BeginTransaction(deferred: false);
+            CheckHistory(History(tx));
+            return ReadCurrent(expected, tx);
         }
     }
 
@@ -139,6 +187,8 @@ public sealed class VaultSession : IDisposable
             if (!delete && canonical.Length is < 1 or > 1048576)
                 throw new ArgumentException("Invalid payload length.");
             using var tx = db.BeginTransaction(deferred: false);
+            var before = History(tx);
+            CheckHistory(before);
             if (expected is { } current) CryptographicOperations.ZeroMemory(ReadCurrent(current, tx));
             var objectId = expected?.ObjectId ?? Guid.NewGuid();
             var bytes = canonical.ToArray();
@@ -161,7 +211,12 @@ public sealed class VaultSession : IDisposable
             cmd.Parameters.AddWithValue("$parent", (object?)expected?.Revision.ToString() ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$wire", RecordCodec.Encode(envelope));
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidDataException("Revision was not stored.");
+            CheckHistory(before, History(tx));
             tx.Commit();
+            // Another writer may already have advanced the database. Reconcile under its lock.
+            using var finish = db.BeginTransaction(deferred: false);
+            CheckHistory(History(finish));
+            finish.Commit();
             return new RecordIdentity(vault, 1, objectId, envelope.Revision);
         }
     }

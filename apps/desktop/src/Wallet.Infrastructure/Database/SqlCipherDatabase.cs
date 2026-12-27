@@ -64,7 +64,7 @@ public static class SqlCipherDatabase
             CryptographicOperations.ZeroMemory(root);
             // V1 layout: database key, vault UUID, wrapper UUID, root check, wrapper digest.
             byte[] anchor = [.. key, .. vault.ToByteArray(true), .. wrapper.Wrapper.ToByteArray(true),
-                .. check, .. SHA256.HashData(wire)];
+                .. check, .. SHA256.HashData(wire), .. SHA256.HashData(ReadOnlySpan<byte>.Empty)];
             CryptographicOperations.ZeroMemory(check);
             try
             {
@@ -135,7 +135,7 @@ public static class SqlCipherDatabase
         var anchor = ReadAnchor(folder);
         try
         {
-            if (anchor.Length != 128) throw new InvalidDataException();
+            if (anchor.Length is not (128 or 160 or 192)) throw new InvalidDataException();
             return new Guid(anchor.AsSpan(32, 16), true);
         }
         finally { CryptographicOperations.ZeroMemory(anchor); }
@@ -144,7 +144,8 @@ public static class SqlCipherDatabase
     private static byte[] ReadAnchor(string folder)
     {
         byte[] blob;
-        using (var file = File.OpenRead(Path.Combine(folder, Anchor)))
+        using (var file = File.Open(Path.Combine(folder, Anchor), FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete))
         {
             if (file.Length is < 1 or > 16384) throw new InvalidDataException();
             blob = new byte[(int)file.Length];
@@ -153,13 +154,56 @@ public static class SqlCipherDatabase
         return ProtectedData.Unprotect(blob, Purpose, DataProtectionScope.CurrentUser);
     }
 
+    // Call only while holding the vault's SQLite transaction. The first 128 bytes
+    // remain fixed. A pending commit permits exactly the previous and proposed digests.
+    internal static void CheckHistory(string folder, byte[] binding, byte[] current,
+        byte[]? proposed, bool writable, bool allowLegacy)
+    {
+        var anchor = ReadAnchor(folder);
+        try
+        {
+            if (anchor.Length is not (128 or 160 or 192) ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(anchor.AsSpan(0, 128)), binding))
+                throw new InvalidDataException("Local vault identity changed.");
+            if (anchor.Length == 128 ? !allowLegacy :
+                !current.AsSpan().SequenceEqual(anchor.AsSpan(128, 32)) &&
+                !(anchor.Length == 192 && current.AsSpan().SequenceEqual(anchor.AsSpan(160, 32))))
+                throw new InvalidDataException("Unexpected local revision history.");
+            if (!writable || (anchor.Length == 160 && proposed == null)) return;
+            var next = new byte[proposed == null ? 160 : 192];
+            byte[] blob;
+            try
+            {
+                anchor.AsSpan(0, 128).CopyTo(next);
+                current.CopyTo(next, 128);
+                proposed?.CopyTo(next, 160);
+                blob = ProtectedData.Protect(next, Purpose, DataProtectionScope.CurrentUser);
+            }
+            finally { CryptographicOperations.ZeroMemory(next); }
+            var path = Path.Combine(folder, Anchor);
+            var stage = path + "." + Guid.NewGuid().ToString("N") + ".pending";
+            var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write);
+            try
+            {
+                using (stream)
+                {
+                    stream.Write(blob);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(stage, path, overwrite: true);
+            }
+            catch { File.Delete(stage); throw; }
+        }
+        finally { CryptographicOperations.ZeroMemory(anchor); }
+    }
+
     private static VaultSession Authenticate(string directory, Guid expectedVault, string password, bool writable)
     {
         var folder = Path.GetFullPath(directory);
         var anchor = ReadAnchor(folder);
         try
         {
-            if (anchor.Length != 128 || new Guid(anchor.AsSpan(32, 16), true) != expectedVault)
+            if (anchor.Length is not (128 or 160 or 192) || new Guid(anchor.AsSpan(32, 16), true) != expectedVault)
                 throw new InvalidDataException("Unexpected vault.");
             var wrapper = new Guid(anchor.AsSpan(48, 16), true);
             var key = anchor[..32];
@@ -176,15 +220,16 @@ public static class SqlCipherDatabase
                     """;
                 cmd.Parameters.AddWithValue("$vault", expectedVault.ToString());
                 cmd.Parameters.AddWithValue("$wrapper", wrapper.ToString());
-                cmd.Parameters.AddWithValue("$digest", anchor[96..]);
+                cmd.Parameters.AddWithValue("$digest", anchor[96..128]);
                 if (cmd.ExecuteScalar() is not byte[] wire ||
-                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(wire), anchor.AsSpan(96)))
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(wire), anchor.AsSpan(96, 32)))
                     throw new InvalidDataException("Missing or changed vault checkpoint.");
                 var check = anchor[64..96];
                 byte[] root;
                 try { root = PasswordWrapperCodec.RecoverLocal(wire, password, expectedVault, 1, wrapper, check); }
                 finally { CryptographicOperations.ZeroMemory(check); }
-                try { return new VaultSession(db, root, expectedVault, writable); }
+                try { return new VaultSession(db, root, expectedVault, writable, folder,
+                    SHA256.HashData(anchor.AsSpan(0, 128))); }
                 catch { CryptographicOperations.ZeroMemory(root); throw; }
             }
             catch { db.Dispose(); throw; }

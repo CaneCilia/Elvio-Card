@@ -3,6 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Wallet.Security.Cryptography;
 
+if (OperatingSystem.IsWindows() && args is ["--interrupt-test-write"])
+{
+    WindowsStorageTests.HoldWrite();
+    return;
+}
+
 static byte[] Bytes(JsonElement obj, string field)
 {
     var s = obj.GetProperty(field).GetString()!.Replace('-', '+').Replace('_', '/');
@@ -284,4 +290,5 @@ try
 catch (AuthenticationTagMismatchException) { }
 Console.WriteLine("PASS authenticated tombstone and rejection of changed parent");
 
+RecoveryTests.Run();
 if (OperatingSystem.IsWindows()) WindowsStorageTests.Run(phrase, utf8);

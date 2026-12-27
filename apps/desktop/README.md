@@ -26,6 +26,8 @@ The walkthroughs and **View samples** are independent of the notes vault. Use Es
 
 ## Verification
 
+Writable unlock migrates older test vaults to storage version 2. Older builds cannot read the new checkpoints. Keep both original files together in a separate private test folder before trying the migration. Windows now checks the encrypted revision history against the current DPAPI file. Restoring both files from the same older snapshot is still undetectable. The recovery wrapper is an in-memory library feature only.
+
 The password wrapper checks reconstruct the HKDF context and authenticated header, recover the public fixture root and round-trip a fresh random root. PasswordWrapperCodec.Recover requires a trusted wrapper ID, record identity and encrypted record digest. The tests supply public fixture values.
 
 On Windows the test executable creates disposable SQLCipher vaults under the current user's temporary directory. It checks DPAPI protection, record persistence, stale edits, deletion, rollback, tamper rejection and Unicode note editing, then removes its synthetic files.

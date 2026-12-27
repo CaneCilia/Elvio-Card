@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Wallet.Infrastructure.Database;
 using Wallet.Security.Cryptography;
@@ -31,6 +32,10 @@ static class WindowsStorageTests
             var markerText = "Offline synthetic marker 81624";
             var original = utf8.GetBytes("""{"archived":false,"attachment_refs":[],"fields":{"service":"Synthetic"},"payload_schema":1,"record_type":"credential","title":"Offline synthetic marker 81624"}""");
             var updated = utf8.GetBytes(utf8.GetString(original).Replace("81624", "92535"));
+            using (var initial = SqlCipherDatabase.Unlock(folder, id, phrase))
+                if (initial.List().Count != 0) throw new Exception("Expected an empty migrated database");
+            var emptyDatabase = File.ReadAllBytes(dbPath);
+            var emptyAnchor = File.ReadAllBytes(anchorPath);
             var session = SqlCipherDatabase.Unlock(folder, id, phrase);
             RecordIdentity remaining;
             using (session)
@@ -56,6 +61,29 @@ static class WindowsStorageTests
             Fails<ObjectDisposedException>(() => session.List());
             Fails<ObjectDisposedException>(() => session.Load(remaining));
             Fails<ObjectDisposedException>(() => session.Add(original));
+            var committed = File.ReadAllBytes(dbPath);
+            var latestAnchor = File.ReadAllBytes(anchorPath);
+            File.WriteAllBytes(dbPath, emptyDatabase);
+            Fails<InvalidDataException>(() => SqlCipherDatabase.Verify(folder, id, phrase));
+            File.WriteAllBytes(dbPath, committed);
+            File.WriteAllBytes(anchorPath, emptyAnchor);
+            Fails<InvalidDataException>(() => SqlCipherDatabase.Unlock(folder, id, phrase));
+            File.WriteAllBytes(anchorPath, latestAnchor);
+            Console.WriteLine("PASS rejection of database-only and checkpoint-only rollback");
+            var pending = PendingAnchor(emptyAnchor, latestAnchor);
+            foreach (var image in new[] { emptyDatabase, committed })
+            {
+                File.WriteAllBytes(dbPath, image);
+                File.WriteAllBytes(anchorPath, pending);
+                using (var recovered = SqlCipherDatabase.Unlock(folder, id, phrase))
+                    if (recovered.List().Count != (image == committed ? 1 : 0))
+                        throw new Exception("Incorrect pending checkpoint recovery");
+                File.WriteAllBytes(dbPath, image == committed ? emptyDatabase : committed);
+                Fails<InvalidDataException>(() => SqlCipherDatabase.Verify(folder, id, phrase));
+            }
+            File.WriteAllBytes(dbPath, committed);
+            Console.WriteLine("PASS pending checkpoint recovery before and after database commit");
+            InterruptWrite(folder, phrase, markerText, remaining.ObjectId);
             using (var reopened = SqlCipherDatabase.Unlock(folder, id, phrase))
             {
                 if (reopened.List().Single() != remaining || !reopened.Load(remaining).SequenceEqual(updated))
@@ -64,6 +92,8 @@ static class WindowsStorageTests
                 using var cmd = probe.CreateCommand();
                 cmd.CommandText = "SELECT count(*) FROM revisions";
                 if (cmd.ExecuteScalar() is not 4L) throw new Exception("Revision history was not retained");
+                if (File.Exists(dbPath + "-journal")) throw new Exception("Journal survived recovery");
+                Console.WriteLine("PASS live journal marker scan and interrupted writer recovery");
                 cmd.CommandText = """
                     CREATE TRIGGER simulate_failure AFTER INSERT ON revisions
                     BEGIN SELECT RAISE(FAIL, 'test write interruption'); END;
@@ -87,6 +117,8 @@ static class WindowsStorageTests
                 Console.WriteLine("PASS rollback after failed insert and rejection of substituted record bytes");
             }
             Console.WriteLine("PASS Windows record lifecycle, competing writers, deletion, lock and reopen");
+            // Restore the prior valid test image after the deliberate substitution.
+            File.WriteAllBytes(dbPath, committed);
             var encrypted = File.ReadAllBytes(dbPath);
             var protectedBytes = File.ReadAllBytes(anchorPath);
             if (Directory.GetFiles(folder).Length != 2 || temp.GetDirectories().Length != 1 ||
@@ -161,11 +193,97 @@ static class WindowsStorageTests
             if (Directory.Exists(folder))
             {
                 File.Delete(dbPath);
+                File.Delete(dbPath + "-journal");
                 File.Delete(anchorPath);
                 Directory.Delete(folder);
             }
             temp.Delete();
         }
+    }
+
+    private const string SpillMarker = "Synthetic journal probe 84675";
+
+    private static byte[] PendingAnchor(byte[] before, byte[] after)
+    {
+        var purpose = "Wallet/local/empty-vault/v1"u8.ToArray();
+        var scope = DataProtectionScope.CurrentUser;
+        var first = ProtectedData.Unprotect(before, purpose, scope);
+        var last = ProtectedData.Unprotect(after, purpose, scope);
+        var pending = new byte[192];
+        try
+        {
+            if (first.Length != 160 || last.Length != 160) throw new Exception("Unsettled checkpoint");
+            first.CopyTo(pending, 0);
+            last.AsSpan(128).CopyTo(pending.AsSpan(160));
+            return ProtectedData.Protect(pending, purpose, scope);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(first);
+            CryptographicOperations.ZeroMemory(last);
+            CryptographicOperations.ZeroMemory(pending);
+        }
+    }
+
+    public static void HoldWrite()
+    {
+        var folder = Console.ReadLine() ?? throw new InvalidDataException();
+        using var db = OpenSyntheticDatabase(Path.Combine(folder, "vault.db"), Path.Combine(folder, "local.dpapi"));
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=5;";
+        cmd.ExecuteNonQuery();
+        using var tx = db.BeginTransaction();
+        cmd.Transaction = tx;
+        // Force dirty pages out of the cache while the transaction is still uncommitted.
+        cmd.CommandText = """
+            UPDATE revisions SET envelope=CAST($marker AS BLOB);
+            CREATE TABLE spill(value TEXT);
+            WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<128)
+            INSERT INTO spill SELECT $marker || hex(zeroblob(2048)) FROM n;
+            """;
+        cmd.Parameters.AddWithValue("$marker", SpillMarker);
+        cmd.ExecuteNonQuery();
+        Console.WriteLine("pending");
+        Console.ReadLine();
+    }
+
+    private static void InterruptWrite(string folder, string phrase, string marker, Guid objectId)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!) {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
+            CreateNoWindow = true
+        };
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(WindowsStorageTests).Assembly.Location);
+        start.ArgumentList.Add("--interrupt-test-write");
+        var path = Path.Combine(folder, "vault.db");
+        var size = new FileInfo(path).Length;
+        using var child = Process.Start(start)!;
+        try
+        {
+            child.StandardInput.WriteLine(folder);
+            if (child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult() != "pending" ||
+                new FileInfo(path).Length <= size || new FileInfo(path + "-journal").Length <= 512)
+                throw new Exception("Expected a live rollback journal and spilled pages");
+            foreach (var file in Directory.GetFiles(folder))
+            {
+                using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var bytes = new byte[checked((int)stream.Length)];
+                stream.ReadExactly(bytes);
+                foreach (var value in new[] { phrase, phrase.Normalize(), marker, "Offline synthetic marker 92535",
+                    objectId.ToString(), SpillMarker, "vault_meta", "revisions" })
+                foreach (var encoding in new[] { System.Text.Encoding.UTF8, System.Text.Encoding.Unicode })
+                    if (bytes.AsSpan().IndexOf(encoding.GetBytes(value)) >= 0)
+                        throw new Exception("Plaintext marker in active storage");
+            }
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill();
+            child.WaitForExit();
+        }
+        if (!File.Exists(path + "-journal") || child.ExitCode == 0)
+            throw new Exception("Writer did not terminate mid-transaction");
     }
 
     // Test-only second connection to inject failures into this disposable synthetic database.

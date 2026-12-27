@@ -28,15 +28,14 @@ public sealed class LocalNotes : IDisposable
         return new LocalNotes(SqlCipherDatabase.Unlock(folder, id, password));
     }
 
-    public NoteSummary[] List() => session.List().Select(id =>
-        new NoteSummary(id, Read(id, obj => obj.GetProperty("title").GetString()!))).ToArray();
+    public NoteSummary[] List() => session.List((id, bytes) =>
+        new NoteSummary(id, Read(bytes, obj => obj.GetProperty("title").GetString()!))).ToArray();
 
-    public string Body(NoteSummary note) => Read(note.Identity, obj =>
+    public string Body(NoteSummary note) => Read(session.Load(note.Identity), obj =>
         obj.GetProperty("fields").GetProperty("notes").GetString()!);
 
-    private T Read<T>(RecordIdentity id, Func<JsonElement, T> select)
+    private static T Read<T>(byte[] bytes, Func<JsonElement, T> select)
     {
-        var bytes = session.Load(id);
         try
         {
             using var doc = JsonDocument.Parse(bytes);
