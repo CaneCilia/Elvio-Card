@@ -135,6 +135,7 @@ try {
       dir,
       native + 'android/com/elviocard/security/Wlt1.java',
       native + 'android/com/elviocard/security/DatabaseKeyEnvelope.java',
+      native + 'android/com/elviocard/security/DatabaseKeyStore.java',
       'VerifyDatabaseKey.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',

@@ -24,7 +24,9 @@ The preview also returns to welcome after two minutes without a touch or text ed
 
 ### Device database keys
 
-Android uses an Android Keystore AES key to wrap a random 32-byte database key. The caller must persist the sealed bytes in backup-excluded private storage. The JVM test uses a software provider and covers a different vault ID, a different key, truncation and changes to each byte. It cannot test Android Keystore.
+Android uses an Android Keystore AES key to wrap a random 32-byte database key. Native callers use `DeviceDatabaseKey.enroll(context, vaultId)` once and `load(context, vaultId)` to reopen it off the UI thread. Clear the returned bytes immediately after opening SQLCipher. Supply the trusted vault UUID independently. Enrollment verifies the staged file before publishing it in the app's no-backup directory. A collision or unsupported hard link fails enrollment. Reopening never generates a replacement key.
+
+The JVM test uses a software provider and covers a different vault ID, a different key, truncation, trailing data, changes to each byte, interrupted publication and two competing enrollments. Device checks still need to verify Android Keystore, hard link support, backup exclusion and persistence across process restarts. A crash can leave an ignored encrypted staging file.
 
 iOS adds a non-synchronizing, device-only Keychain item requiring a device passcode. Verify duplicate creation fails, locked access fails and a missing item never causes silent re-enrollment. Use disposable test devices for passcode changes.
 
