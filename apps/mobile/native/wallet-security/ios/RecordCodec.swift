@@ -68,7 +68,7 @@ enum RecordCodec {
         return String(n.int64Value)
     }
 
-    static func validate(_ bytes: Data) throws {
+    static func validate(_ bytes: Data, forWrite: Bool = false) throws {
         guard let obj = try JSONSerialization.jsonObject(with: bytes) as? Object,
               let version = obj["payload_schema"] as? NSNumber,
               CFGetTypeID(version) != CFBooleanGetTypeID() else { throw Failure.invalid }
@@ -82,6 +82,66 @@ enum RecordCodec {
         else { throw Failure.invalid }
         try check(obj, schema)
         guard Data(try canonical(obj).utf8) == bytes else { throw Failure.invalid }
+        if forWrite && type != "ticket" { try checkWrite(type, obj) }
+    }
+
+    private static func checkWrite(_ type: String, _ obj: Object) throws {
+        guard let fields = obj["fields"] as? Object, let title = obj["title"] as? String else {
+            throw Failure.invalid
+        }
+        let payment = type == "payment_reference", identity = type == "identity"
+        if (payment || identity) && (obj["attachment_refs"] as? [Any])?.isEmpty != true {
+            throw Failure.invalid
+        }
+        if identity, let issued = fields["issued_on"] as? String,
+           let expires = fields["expires_on"] as? String, issued > expires { throw Failure.invalid }
+        try checkText(title, payment: payment, identity: identity)
+        for (name, value) in fields {
+            if (payment && name == "last4") || (identity && name == "identifier_last4") {
+                guard let digits = value as? String, digits.utf8.count == 4,
+                      digits.utf8.allSatisfy({ (48...57).contains($0) }) else { throw Failure.invalid }
+            } else if let values = value as? [String] {
+                for item in values { try checkText(item) }
+            } else if let text = value as? String {
+                let date = name == "issued_on" || name == "expires_on"
+                try checkText(text, payment: payment, identity: identity && !date)
+            }
+        }
+    }
+
+    private static let label = #"\b(?:cvv2?|cvc2?|cid|pin|otp|security\s*code|one[-\s]*time\s*(?:password|code)|card\s*(?:number|no)|pan)\s*(?:is\s*)?[:=#.-]?\s*\p{Nd}"#
+
+    private static func checkText(_ text: String, payment: Bool = false, identity: Bool = false) throws {
+        guard text.range(of: label, options: [.regularExpression, .caseInsensitive]) == nil else {
+            throw Failure.invalid
+        }
+        var digits = [Int](), total = 0
+        func checkDigits() throws {
+            if digits.count >= 13 {
+                var sum = 0
+                for (index, digit) in digits.reversed().enumerated() {
+                    let n = index % 2 == 1 ? digit * 2 : digit
+                    sum += n > 9 ? n - 9 : n
+                }
+                if sum % 10 == 0 { throw Failure.invalid }
+            }
+            digits.removeAll(keepingCapacity: true)
+        }
+        for scalar in text.unicodeScalars {
+            let kind = scalar.properties.generalCategory
+            if (payment || identity) && kind == .control { throw Failure.invalid }
+            if payment && (kind == .letterNumber || kind == .otherNumber) { throw Failure.invalid }
+            if kind == .decimalNumber {
+                total += 1
+                guard !payment, !identity || total <= 4, digits.count < 19,
+                      let value = scalar.properties.numericValue else { throw Failure.invalid }
+                digits.append(Int(value))
+            } else if scalar != "." && !scalar.properties.isWhitespace &&
+                        kind != .dashPunctuation && kind != .format {
+                try checkDigits()
+            }
+        }
+        try checkDigits()
     }
 
     private static func check(_ value: Any, _ rule: Object) throws {
@@ -170,10 +230,8 @@ enum PasswordWrapperCodec {
         return Data(try RecordCodec.canonical(obj).utf8)
     }
 
-    // The IDs and record digest must come from a trusted checkpoint.
-    static func recover(_ wire: Data, password: Data, wrapper: UUID, vault: UUID, epoch: Int64,
-                        object: UUID, revision: UUID, digest: Data, record: Data) throws -> SymmetricKey {
-        guard (1...1024).contains(wire.count), (1...1400000).contains(record.count),
+    static func decode(_ wire: Data, wrapper: UUID, vault: UUID, epoch: Int64) throws -> Wlt1.PasswordWrapper {
+        guard (1...1024).contains(wire.count),
               let obj = try JSONSerialization.jsonObject(with: wire) as? RecordCodec.Object,
               let profile = obj["kdf"] as? RecordCodec.Object else { throw Failure.invalid }
         func bytes(_ field: Any?) throws -> Data {
@@ -186,7 +244,15 @@ enum PasswordWrapperCodec {
         let value = try Wlt1.PasswordWrapper(vault: vault, epoch: epoch, wrapper: wrapper,
             salt: bytes(profile["salt"]), nonce: bytes(obj["nonce"]),
             ciphertext: bytes(obj["ciphertext"]), tag: bytes(obj["tag"]))
-        guard try encode(value) == wire, digest == Data(SHA256.hash(data: record)) else {
+        guard try encode(value) == wire else { throw Failure.invalid }
+        return value
+    }
+
+    // The IDs and record digest must come from a trusted checkpoint.
+    static func recover(_ wire: Data, password: Data, wrapper: UUID, vault: UUID, epoch: Int64,
+                        object: UUID, revision: UUID, digest: Data, record: Data) throws -> SymmetricKey {
+        let value = try decode(wire, wrapper: wrapper, vault: vault, epoch: epoch)
+        guard (1...1400000).contains(record.count), digest == Data(SHA256.hash(data: record)) else {
             throw Failure.invalid
         }
         let root = try value.unwrap(password)

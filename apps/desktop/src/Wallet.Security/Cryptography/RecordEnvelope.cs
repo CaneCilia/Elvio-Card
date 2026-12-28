@@ -42,7 +42,7 @@ public sealed record RecordEnvelope(Guid Vault, long Epoch, Guid ObjectId, Guid 
     {
         if (payload.Length is < 1 or > 1048576 || parents.Length > 2)
             throw new ArgumentException("Invalid record size or parent count.");
-        RecordPayload.Validate(payload);
+        RecordPayload.Validate(payload, forWrite: true);
         return Encrypt(root, vault, epoch, objectId, parents, payload, false);
     }
 

@@ -75,7 +75,18 @@ public final class RecordEnvelope {
                                       UUID[] parents, byte[] payload) throws GeneralSecurityException {
         if (payload.length < 1 || payload.length > 1048576)
             throw new IllegalArgumentException("Invalid payload length");
-        RecordCodec.validate(payload);
+        // Validate and encrypt the same snapshot even when callers reuse their input buffer.
+        byte[] snapshot = payload.clone();
+        try {
+            RecordCodec.validate(snapshot, true);
+            return sealValidated(root, vault, epoch, object, parents, snapshot);
+        } finally {
+            Arrays.fill(snapshot, (byte) 0);
+        }
+    }
+
+    private static RecordEnvelope sealValidated(byte[] root, UUID vault, long epoch, UUID object,
+                                                 UUID[] parents, byte[] payload) throws GeneralSecurityException {
         byte[] nonce = new byte[12];
         new SecureRandom().nextBytes(nonce);
         RecordEnvelope result = new RecordEnvelope(vault, epoch, object, UUID.randomUUID(),

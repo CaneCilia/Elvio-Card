@@ -10,6 +10,8 @@
 		0C80B921A6F3F58F76C31292 /* libPods-ElvioCard.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-ElvioCard.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		A12D999D88C646F198276D82 /* LocalVault.m in Sources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276E82 /* LocalVault.m */; };
+		A12D999D88C646F198276D81 /* LocalVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276E81 /* LocalVault.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		A12D999D88C646F198276D11 /* Wlt1.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276D12 /* Wlt1.swift */; };
 		A12D999D88C646F198276D13 /* schemas in Resources */ = {isa = PBXBuildFile; fileRef = A12D999D88C646F198276D14 /* schemas */; };
@@ -27,6 +29,8 @@
 		5709B34CF0A7D63546082F79 /* Pods-ElvioCard.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ElvioCard.release.xcconfig"; path = "Target Support Files/Pods-ElvioCard/Pods-ElvioCard.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-ElvioCard.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-ElvioCard.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = ElvioCard/AppDelegate.swift; sourceTree = "<group>"; };
+		A12D999D88C646F198276E82 /* LocalVault.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = LocalVault.m; path = ElvioCard/LocalVault.m; sourceTree = "<group>"; };
+		A12D999D88C646F198276E81 /* LocalVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalVault.swift; path = ElvioCard/LocalVault.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = ElvioCard/SceneDelegate.swift; sourceTree = "<group>"; };
 		A12D999D88C646F198276D12 /* Wlt1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Wlt1.swift; path = ../native/wallet-security/ios/Wlt1.swift; sourceTree = "<group>"; };
 		A12D999D88C646F198276D14 /* schemas */ = {isa = PBXFileReference; lastKnownFileType = folder; name = schemas; path = ../../../shared/contracts/schemas; sourceTree = SOURCE_ROOT; };
@@ -53,6 +57,8 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				A12D999D88C646F198276E82 /* LocalVault.m */,
+				A12D999D88C646F198276E81 /* LocalVault.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
 				A12D999D88C646F198276D12 /* Wlt1.swift */,
 				A12D999D88C646F198276D14 /* schemas */,
@@ -261,6 +267,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				A12D999D88C646F198276D82 /* LocalVault.m in Sources */,
+				A12D999D88C646F198276D81 /* LocalVault.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
 				A12D999D88C646F198276D11 /* Wlt1.swift in Sources */,
 				A12D999D88C646F198276D15 /* RecordCodec.swift in Sources */,
@@ -294,6 +302,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.elviocard";
 				PRODUCT_NAME = ElvioCard;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DSQLITE_HAS_CODEC";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

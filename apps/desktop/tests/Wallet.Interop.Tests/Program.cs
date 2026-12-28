@@ -233,6 +233,22 @@ foreach (var (kind, fields) in new[] {
     SealText($$"""{"archived":false,"attachment_refs":[],"fields":{{fields}},"payload_schema":1,"record_type":"{{kind}}","title":"🔒"}""");
 Console.WriteLine("PASS canonical record codec, identity binding and V1 payload schemas");
 
+const string payment = """{"archived":false,"attachment_refs":[],"fields":{"expiry_month":12,"expiry_year":2030,"issuer":"Demo","last4":"0123"},"payload_schema":1,"record_type":"payment_reference","title":"Everyday"}""";
+SealText(payment);
+foreach (var value in new[] { "123", "12345", "１２３４", "4111111111111111" })
+    Invalid(() => SealText(payment.Replace("0123", value)));
+foreach (var field in new[] { "cvv", "cvc", "card_number", "pin", "otp", "unexpected" })
+    Invalid(() => SealText(payment.Replace("\"expiry_month\"", $"\"{field}\":\"123\",\"expiry_month\"")));
+Invalid(() => SealText(payment.Replace("[]",
+    $$"""[{"attachment_id":"{{Guid.NewGuid()}}","revision_id":"{{Guid.NewGuid()}}"}]""")));
+foreach (var value in new[] { "4111-1111-1111-1111", "４１１１ １１１１ １１１１ １１１１",
+    "CVV: 123", "ATM PIN 1234", "OTP is 123456", "CVC2=123", "Card number: 1234567890123456" })
+{
+    Invalid(() => SealText(payment.Replace("Everyday", value)));
+    Invalid(() => SealText(payment.Replace("Demo", value)));
+}
+Console.WriteLine("PASS payment reference allowlist, last four digits and prohibited content rejection");
+
 var wrapped = PasswordWrapperCodec.Encode(fixture);
 var digest = Bytes(vector, "digest");
 byte[] Recover(byte[] candidate, Guid expectedId, string password) =>

@@ -84,6 +84,7 @@ android {
         applicationId "com.elviocard"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         versionCode 1
         versionName "1.0"
     }
@@ -99,6 +100,10 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
+    implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
+    implementation("androidx.sqlite:sqlite:2.7.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("com.google.code.gson:gson:2.13.2")
     // The version of react-native is set by the React Native Gradle Plugin

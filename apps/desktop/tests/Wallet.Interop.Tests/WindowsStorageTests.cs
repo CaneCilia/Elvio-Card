@@ -167,6 +167,113 @@ static class WindowsStorageTests
                     Fails<ArgumentException>(() => notes.Save(null, " ", body));
                     Fails<ArgumentException>(() => notes.Save(null, title, new string('x', 8193)));
                     notes.Save(null, title, body);
+                    Fails<InvalidDataException>(() => notes.Save(null, "Synthetic", "4111 1111 1111 1111"));
+                    Fails<InvalidDataException>(() => notes.Save(null, "OTP: 123456", body));
+                    var saved = notes.List().Single();
+                    Fails<InvalidDataException>(() => notes.Save(saved, title, "PIN: 1234"));
+                    if (notes.Body(saved) != body) throw new Exception("Rejected edit changed the note");
+                    var examples = new[] { saved, new NoteSummary(saved.Identity, "Caf\u00e9") };
+                    if (LocalNotes.FilterTitles(examples, "  TRIP  ").Single() != saved ||
+                        LocalNotes.FilterTitles(examples, "CAFE\u0301").Single() != examples[1] ||
+                        LocalNotes.FilterTitles(examples, "First line").Length != 0 ||
+                        LocalNotes.FilterTitles(examples, " ").Length != 2)
+                        throw new Exception("Note title search failed");
+                    Console.WriteLine("PASS title search and rejection of prohibited note inserts and edits");
+                    const string secret = "  Fictional \"clé\" 🔒  ";
+                    notes.SaveCredential(null, "Example Café", "demo@example.invalid", secret);
+                    var mixed = notes.List();
+                    var login = mixed.Single(row => row.IsCredential);
+                    if (mixed.Length != 2 || LocalNotes.FilterTitles(mixed, "CAFÉ").Single() != login ||
+                        LocalNotes.FilterTitles(mixed, "demo@example").Length != 0 ||
+                        LocalNotes.FilterTitles(mixed, "Fictional").Length != 0)
+                        throw new Exception("Unexpected credential search results");
+                    Fails<InvalidOperationException>(() => notes.Body(login with { Kind = VaultItemKind.Note }));
+                    Fails<InvalidOperationException>(() => notes.Save(login with { Kind = VaultItemKind.Note }, "x", "y"));
+                    Fails<InvalidOperationException>(() => notes.SaveCredential(saved, "x", "y", secret));
+                    Fails<ArgumentException>(() => notes.SaveCredential(login, "x", "y", ""));
+                    Fails<InvalidDataException>(() => notes.SaveCredential(login, "x", "y", "CVV: 123"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenCredential(login, phrase + "x"));
+                    var card = new IdentityCard("Employee badge", "Fictional \"Zoë\"", "Example office",
+                        "0072", "2024-02-29", "2030-05-01");
+                    foreach (var invalid in new[] {
+                        new IdentityCard("Badge", "Demo", "Office", "12345"),
+                        new IdentityCard("Badge", "Demo", "Office", "１２３４"),
+                        new IdentityCard("Badge", "Demo", "Office", "012"),
+                        new IdentityCard("Badge", "Demo", "Office", issuedOn: "2023-02-29"),
+                        new IdentityCard("Badge", "Demo", "Office", "", "2026-01-01", "2025-12-31"),
+                        new IdentityCard("Badge 1234 5678 9012", "Demo", "Office"),
+                        new IdentityCard("Badge", "Demo", "CVV 345"),
+                        new IdentityCard("Badge", " ", "Office") })
+                        Fails<ArgumentException>(() => notes.SaveIdentity(null, invalid));
+                    Fails<InvalidOperationException>(() => notes.SaveIdentity(saved, card));
+                    notes.SaveIdentity(null, card);
+                    var cards = notes.List();
+                    var badge = cards.Single(row => row.Kind == VaultItemKind.Identity);
+                    if (cards.Length != 3 || LocalNotes.FilterTitles(cards, "BADGE").Single() != badge ||
+                        new[] { "Zoë", "office", "0072", "2030" }.Any(q => LocalNotes.FilterTitles(cards, q).Length != 0))
+                        throw new Exception("Identity search exposed private fields");
+                    Fails<InvalidOperationException>(() => notes.Save(badge with { Kind = VaultItemKind.Note }, "a", "b"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenIdentity(badge, phrase + "x"));
+                    var payment = new PaymentReference("Fictional Bank", "0039", 12, 2037, "Café travel");
+                    foreach (var invalid in new PaymentReference[] {
+                        new("Bank", "4111111111111111", 1, 2030), new("Bank", "１２３４", 1, 2030),
+                        new("Bank", "123", 1, 2030), new("Bank", "1234", 0, 2030),
+                        new("Bank", "1234", 13, 2030), new("Bank", "1234", 1, 1999),
+                        new("Bank", "1234", 1, 2200), new("CVV 123", "1234", 1, 2030),
+                        new("Bank", "1234", 1, 2030, "4111 1111 1111 1111"), new(" ", "1234", 1, 2030) })
+                        Fails<ArgumentException>(() => notes.SavePayment(null, invalid));
+                    Fails<InvalidOperationException>(() => notes.SavePayment(badge, payment));
+                    notes.SavePayment(null, payment);
+                    var all = notes.List();
+                    var reference = all.Single(row => row.Kind == VaultItemKind.Payment);
+                    if (all.Length != 4 || LocalNotes.FilterTitles(all, "TRAVEL").Single() != reference ||
+                        new[] { "Fictional Bank", "0039", "2037" }.Any(q => LocalNotes.FilterTitles(all, q).Length != 0))
+                        throw new Exception("Unexpected payment search results");
+                    Fails<InvalidOperationException>(() => notes.Save(reference with { Kind = VaultItemKind.Note }, "x", "y"));
+                    Fails<AuthenticationTagMismatchException>(() => notes.OpenPayment(reference, phrase + "x"));
+                }
+                using (var resumed = LocalNotes.Open(notesPath, phrase))
+                {
+                    var badge = resumed.List().Single(row => row.Kind == VaultItemKind.Identity);
+                    var reference = resumed.List().Single(row => row.Kind == VaultItemKind.Payment);
+                    var payment = resumed.OpenPayment(reference, phrase);
+                    if (payment.Issuer != "Fictional Bank" || payment.Nickname != "Café travel" ||
+                        payment.Last4 != "0039" || payment.ExpiryMonth != 12 || payment.ExpiryYear != 2037)
+                        throw new Exception("Payment reference round trip failed");
+                    resumed.SavePayment(reference, new PaymentReference("Demo Bank", "0001", 1, 2038));
+                    Fails<InvalidOperationException>(() => resumed.Delete(reference));
+                    var replacement = resumed.List().Single(row => row.Kind == VaultItemKind.Payment);
+                    if (replacement.Title != "Demo Bank" || replacement.Identity.ObjectId != reference.Identity.ObjectId ||
+                        resumed.OpenPayment(replacement, phrase).Last4 != "0001")
+                        throw new Exception("Payment reference edit failed");
+                    resumed.Delete(replacement);
+                    Console.WriteLine("PASS payment validation, private search, reauthentication, reopen, edit and deletion");
+                    var card = resumed.OpenIdentity(badge, phrase);
+                    if (card.DocumentType != "Employee badge" || card.Holder != "Fictional \"Zoë\"" ||
+                        card.Issuer != "Example office" || card.Last4 != "0072" ||
+                        card.IssuedOn != "2024-02-29" || card.ExpiresOn != "2030-05-01")
+                        throw new Exception("Identity round trip failed");
+                    resumed.SaveIdentity(badge, new IdentityCard("Visitor badge", "Demo", "Office"));
+                    Fails<InvalidOperationException>(() => resumed.Delete(badge));
+                    var visitor = resumed.List().Single(row => row.Kind == VaultItemKind.Identity);
+                    var changed = resumed.OpenIdentity(visitor, phrase);
+                    if (visitor.Identity.ObjectId != badge.Identity.ObjectId || visitor.Title != "Visitor badge" ||
+                        changed.Last4 != "" || changed.IssuedOn != "" || changed.ExpiresOn != "")
+                        throw new Exception("Identity edit failed");
+                    resumed.Delete(visitor);
+                    Console.WriteLine("PASS identity validation, private search, reauthentication, reopen, edit and deletion");
+                    var login = resumed.List().Single(row => row.IsCredential);
+                    var fields = resumed.OpenCredential(login, phrase);
+                    if (fields.Username != "demo@example.invalid" || fields.Password != "  Fictional \"clé\" 🔒  ")
+                        throw new Exception("Credential round trip failed");
+                    resumed.SaveCredential(login, "Edited service", "changed", "Changed synthetic phrase");
+                    Fails<InvalidOperationException>(() => resumed.Delete(login));
+                    var edited = resumed.List().Single(row => row.IsCredential);
+                    if (edited.Identity.ObjectId != login.Identity.ObjectId || edited.Title != "Edited service" ||
+                        resumed.OpenCredential(edited, phrase).Password != "Changed synthetic phrase")
+                        throw new Exception("Credential edit failed");
+                    resumed.Delete(edited);
+                    Console.WriteLine("PASS mixed records, private search, credential reauthentication, edit and deletion");
                 }
                 using var unlocked = LocalNotes.Open(notesPath, phrase);
                 var item = unlocked.List().Single();

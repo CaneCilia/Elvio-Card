@@ -8,7 +8,7 @@
                 <StackPanel x:Name="Choices" Spacing="14">
                     <TextBlock Text="Welcome to Elvio" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap" FontSize="16"
-                               Text="Try encrypted notes on this PC or explore the sample wallet. Use fictional data only." />
+                               Text="Try encrypted notes, logins, identity cards and payment references on this PC. Use fictional data only." />
                     <Button x:Name="LocalVault" Background="#87E6CC" Foreground="#101D25"
                             Padding="20,12" CornerRadius="20" Click="ShowVault" />
                     <Button x:Name="ShowButton" Content="View samples" Click="ShowPreview" />
@@ -57,7 +57,7 @@
                 <StackPanel Spacing="16" Padding="0,4,12,12">
                     <Border Background="#1C303B" Padding="16" CornerRadius="12">
                         <TextBlock Foreground="#C4D0D7" TextWrapping="Wrap"
-                            Text="Use fictional notes and a made-up password. Notes are saved on this PC. No recovery is available. Switching away or idling for two minutes locks the vault and discards unsaved text." />
+                            Text="Use fictional records and made-up passwords. Records stay on this PC. No recovery is available. Switching away or idling for two minutes locks the vault and discards unsaved text." />
                     </Border>
                     <StackPanel x:Name="VaultAuth" Spacing="12">
                         <PasswordBox x:Name="VaultPassword" Header="Test vault password" PasswordRevealMode="Hidden" />
@@ -66,22 +66,48 @@
                         <Button x:Name="SubmitVault" Background="#87E6CC" Foreground="#101D25" Padding="20,12" CornerRadius="20" Click="OpenVault" />
                     </StackPanel>
                     <StackPanel x:Name="NoteList" Spacing="12" Visibility="Collapsed">
-                        <Button Content="+ New note" Click="NewNote" Background="#87E6CC" Foreground="#101D25" Padding="18,10" CornerRadius="20" />
+                        <TextBox x:Name="NoteSearch" PlaceholderText="Search record titles" AutomationProperties.Name="Search record titles"
+                                 IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" MaxLength="128" TextChanged="FilterNotes" />
+                        <Grid ColumnSpacing="8" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button Content="+ New note" Click="NewNote" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Column="1" Content="+ New login" Click="NewLogin" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Row="1" Content="+ New ID" Click="NewIdentity" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                            <Button Grid.Row="1" Grid.Column="1" Content="+ Payment reference" Click="NewPayment" Background="#87E6CC" Foreground="#101D25" HorizontalAlignment="Stretch" Padding="8,10" CornerRadius="20" />
+                        </Grid>
                         <TextBlock x:Name="NoteCount" Foreground="#C4D0D7" TextWrapping="Wrap" />
                         <StackPanel x:Name="NoteRows" Spacing="8" />
                     </StackPanel>
+                    <StackPanel x:Name="RecordPrompt" Spacing="12" Visibility="Collapsed">
+                        <PasswordBox x:Name="ReauthPassword" Header="Enter your test vault password to open this record" PasswordRevealMode="Hidden" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Open record" Click="OpenProtectedRecord" Background="#87E6CC" Foreground="#101D25" />
+                            <Button Content="Cancel" Click="CancelEdit" />
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel x:Name="NoteEditor" Spacing="12" Visibility="Collapsed">
                         <StackPanel x:Name="NoteFields" Spacing="12" />
+                        <TextBlock Text="Use fictional data only. Automatic checks can miss payment details." TextWrapping="Wrap" Foreground="#C4D0D7" />
+                        <CheckBox x:Name="NoteConfirmation">
+                            <TextBlock Text="I checked that this record contains no full card numbers, security codes, PINs or one-time passwords." TextWrapping="Wrap" />
+                        </CheckBox>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="Save" Click="SaveNote" Background="#87E6CC" Foreground="#101D25" />
                             <Button Content="Cancel" Click="CancelEdit" />
                             <Button x:Name="DeleteNote" Content="Delete" Click="AskDelete" />
                         </StackPanel>
                         <StackPanel x:Name="ConfirmDelete" Spacing="8" Visibility="Collapsed">
-                            <TextBlock Text="Remove this note from the list? Encrypted history is retained." TextWrapping="Wrap" />
+                            <TextBlock Text="Remove this record from the list? Encrypted history is retained." TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Confirm deletion" Click="RemoveNote" />
-                                <Button Content="Keep note" Click="KeepNote" />
+                                <Button Content="Keep record" Click="KeepNote" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>

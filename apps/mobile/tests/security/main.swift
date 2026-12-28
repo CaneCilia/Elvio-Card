@@ -78,6 +78,24 @@ func checkRecord(_ fields: [Substring], _ v: [Data]) throws {
         parents: [], nonce: v[4], ciphertext: v[6], tag: v[7])
     let plain = try fixture.open(root)
     precondition(plain == v[8])
+    let cases = fields.dropFirst(23)
+    precondition(!cases.isEmpty)
+    for test in cases {
+        let parts = test.split(separator: ":", maxSplits: 1)
+        let payload = decode(parts[1])
+        if parts[0] != "invalid" { try RecordCodec.validate(payload) }
+        let sealed: Record
+        do {
+            sealed = try Record.seal(payload, root: root, vault: fixture.vault, epoch: 1,
+                object: UUID(), parents: [])
+        } catch RecordCodec.Failure.invalid {
+            precondition(parts[0] != "allow")
+            continue
+        }
+        let reopened = try sealed.open(root)
+        precondition(parts[0] == "allow" && reopened == payload)
+    }
+    print("PASS: \(cases.count) Swift record write policy checks")
     let wire = try RecordCodec.encode(fixture)
     precondition(Data(SHA256.hash(data: wire)) == decode(fields[20]))
     func read(_ data: Data, _ id: UUID) throws -> Data {

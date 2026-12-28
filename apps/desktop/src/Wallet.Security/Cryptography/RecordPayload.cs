@@ -21,7 +21,7 @@ internal static class RecordPayload
         if (!ok) throw new InvalidDataException("Invalid WLT1 record payload.");
     }
 
-    public static void Validate(byte[] bytes)
+    public static void Validate(byte[] bytes, bool forWrite = false)
     {
         try
         {
@@ -38,6 +38,14 @@ internal static class RecordPayload
             Require(Schemas.TryGetValue(type.GetString()!, out var schema));
             Check(obj, schema);
             Canonical(bytes);
+            // Keep older records readable for removal or correction.
+            if (forWrite && type.GetString() is "document" or "payment_reference" or "credential" or "identity")
+            {
+                Require(!PaymentContent.IsProhibited(obj.GetProperty("title").GetString()!));
+                foreach (var field in obj.GetProperty("fields").EnumerateObject())
+                    if (field.Value.ValueKind == JsonValueKind.String)
+                        Require(!PaymentContent.IsProhibited(field.Value.GetString()!));
+            }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {

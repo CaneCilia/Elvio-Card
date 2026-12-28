@@ -1,0 +1,8 @@
+{
+  "archived": false,
+  "attachment_refs": [],
+  "fields": { "category": "Note", "notes": "Fictional" },
+  "payload_schema": 1,
+  "record_type": "document",
+  "title": "Example"
+}

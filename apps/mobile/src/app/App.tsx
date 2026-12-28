@@ -1,3 +1,4 @@
+import LocalVault, { localBridge } from '../features/vault/LocalVault';
 import PasswordStep from '../features/onboarding/PasswordStep';
 import guides from '../../../../shared/preview/onboarding.json';
 import React, { useEffect, useState } from 'react';
@@ -127,6 +128,7 @@ function Dashboard({
 }
 
 export default function App() {
+  const [local, openLocal] = useState(false);
   const [preview, show] = useState(false);
   const [guide, setGuide] = useState<{ path: number; index: number } | null>(
     null,
@@ -152,10 +154,13 @@ export default function App() {
   }, [guide, back]);
   const dismiss = React.useCallback(() => {
     setGuide(null);
+    openLocal(false);
     show(false);
   }, []);
-  const active = preview || guide !== null;
-  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const active = local || preview || guide !== null;
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const onActivity = React.useCallback(() => {
     if (!active) return;
     clearTimeout(timer.current);
@@ -180,7 +185,13 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={s.screen} onTouchStart={onActivity}>
-        {preview ? (
+        {local && localBridge ? (
+          <LocalVault
+            bridge={localBridge}
+            close={dismiss}
+            activity={onActivity}
+          />
+        ) : preview ? (
           <Dashboard close={dismiss} onActivity={onActivity} />
         ) : guide && path && step ? (
           <ScrollView
@@ -239,9 +250,19 @@ export default function App() {
               Welcome to Elvio
             </Text>
             <Text style={s.muted}>
-              Explore a setup guide or browse sample records. Vault storage is
-              disabled in this preview.
+              Explore the setup guide or browse sample records. The guide does
+              not save your password.
             </Text>
+            {localBridge && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Local test vault"
+                style={s.chip}
+                onPress={() => openLocal(true)}
+              >
+                <Text style={s.light}>Local test vault</Text>
+              </Pressable>
+            )}
             {guides.map((item, i) => (
               <Pressable
                 key={item.title}

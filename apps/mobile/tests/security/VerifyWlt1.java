@@ -72,6 +72,8 @@ public class VerifyWlt1 {
 
     private static void record(String[] fields, byte[][] v) throws Exception {
         UUID vault = UUID.fromString(fields[16]), object = UUID.fromString(fields[18]);
+        com.elviocard.security.VerifyNoteWriter.check(fields[fields.length - 1], v[0], vault);
+        com.elviocard.security.VerifyRecordPolicy.check(Arrays.copyOfRange(fields, 23, fields.length), v[0], vault);
         long epoch = Long.parseLong(fields[17]);
         UUID revision = UUID.fromString(fields[19]);
         var fixture = new RecordEnvelope(vault, epoch, object, revision, new UUID[0], v[4], v[6], v[7]);
