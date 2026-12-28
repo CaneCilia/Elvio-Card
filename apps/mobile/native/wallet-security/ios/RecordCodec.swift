@@ -230,10 +230,8 @@ enum PasswordWrapperCodec {
         return Data(try RecordCodec.canonical(obj).utf8)
     }
 
-    // The IDs and record digest must come from a trusted checkpoint.
-    static func recover(_ wire: Data, password: Data, wrapper: UUID, vault: UUID, epoch: Int64,
-                        object: UUID, revision: UUID, digest: Data, record: Data) throws -> SymmetricKey {
-        guard (1...1024).contains(wire.count), (1...1400000).contains(record.count),
+    static func decode(_ wire: Data, wrapper: UUID, vault: UUID, epoch: Int64) throws -> Wlt1.PasswordWrapper {
+        guard (1...1024).contains(wire.count),
               let obj = try JSONSerialization.jsonObject(with: wire) as? RecordCodec.Object,
               let profile = obj["kdf"] as? RecordCodec.Object else { throw Failure.invalid }
         func bytes(_ field: Any?) throws -> Data {
@@ -246,7 +244,15 @@ enum PasswordWrapperCodec {
         let value = try Wlt1.PasswordWrapper(vault: vault, epoch: epoch, wrapper: wrapper,
             salt: bytes(profile["salt"]), nonce: bytes(obj["nonce"]),
             ciphertext: bytes(obj["ciphertext"]), tag: bytes(obj["tag"]))
-        guard try encode(value) == wire, digest == Data(SHA256.hash(data: record)) else {
+        guard try encode(value) == wire else { throw Failure.invalid }
+        return value
+    }
+
+    // The IDs and record digest must come from a trusted checkpoint.
+    static func recover(_ wire: Data, password: Data, wrapper: UUID, vault: UUID, epoch: Int64,
+                        object: UUID, revision: UUID, digest: Data, record: Data) throws -> SymmetricKey {
+        let value = try decode(wire, wrapper: wrapper, vault: vault, epoch: epoch)
+        guard (1...1400000).contains(record.count), digest == Data(SHA256.hash(data: record)) else {
             throw Failure.invalid
         }
         let root = try value.unwrap(password)

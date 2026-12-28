@@ -2,6 +2,12 @@
 
 This phase follows P3 in the [security architecture](../architecture/Project-Wallet-Security-Architecture-Specification.md). [Phase 2](Phase-2-Local-Secure-Vault.md) still has open release and recovery checks. Use fictional data only.
 
+## Current status
+
+The debug mobile app now has a separate Local test vault for notes, logins, identity cards and payment references. The shared editor calls native SQLCipher adapters. The original note-only component and file writer below describe earlier work. The current screen uses neither the standalone note writer nor the sample dashboard for storage.
+
+See [verification and privacy review](Phase-3-Verification.md) for host evidence, platform checks, known limits and pending decisions. Platform validation and approvals are outstanding.
+
 ## Windows notes and payment checks
 
 Search filters the titles already loaded into the unlocked notes view. Matching ignores case, trims the query and normalizes Unicode. There is no body search or disk index. Lock clears the search box, title array and result controls.
@@ -44,7 +50,7 @@ Android and Swift check new notes, credentials, identity cards and payment refer
 
 The write checks reject plausible card numbers and labeled payment secrets in text, including credential recovery code entries. Payment labels cannot contain numbers. Identity descriptions allow up to four digits per field. Identifier suffixes require four ASCII digits when present, and expiry cannot precede issue. Identity and payment attachments are disabled. Detection cannot reliably classify unlabeled short codes, images or values split across fields.
 
-The shared mobile runner supplies 22 synthetic cases to both native implementations. The host JVM passed all 22 cases, including allowed encrypted round trips, schema-valid records that are readable but blocked on write, and malformed payment references. Run `node tests/security/verify-native.cjs` from `apps/mobile` with the [documented dependencies](../../apps/mobile/README.md). Swift execution with `--swift`, Android device testing and mobile editor integration are pending. The phone UI remains a sample preview.
+The initial shared mobile runner supplied 22 synthetic cases to both native implementations. The host JVM passed all 22 cases, including allowed encrypted round trips, schema-valid records that are readable but blocked on write, and malformed payment references. Run `node tests/security/verify-native.cjs` from `apps/mobile` with the [documented dependencies](../../apps/mobile/README.md). The expanded suite now has 32 cases. Swift execution and device testing remain pending.
 
 ## Mobile note editor
 
@@ -56,12 +62,12 @@ Editing either field or failing to save resets payment confirmation. Use a new V
 
 The Java NoteWriter creates a new object and revision on every save. Use it only for new fictional notes. Native code must supply an unlocked root and an app-private no-backup directory. The writer owns a copy of the root and clears that copy on close. A fresh opaque handle identifies each session. A lock during file I/O prevents the final rename. A crash may leave an encrypted .pending file.
 
-The JVM suite writes the mobile fixture to a temporary directory, reopens the ciphertext with the expected identifiers and checks rejected content, fresh IDs and stale handles. This is a standalone blob writer. SQLCipher indexing, recovery of interrupted writes, editing, React Native registration, device checks and the iOS writer are still pending. The preview continues to use samples.
+The JVM suite writes the mobile fixture to a temporary directory, reopens the ciphertext with the expected identifiers and checks rejected content, fresh IDs and stale handles. This is a standalone blob writer. The debug SQLCipher vault does not import these standalone files.
 
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
 - Exercise the credential prompt, password masking and lock during pending reauthentication in WinUI.
 - Verify payment-reference entry, expiry selectors, reveal and lock behavior interactively.
-- Verify the native write controls on Apple and Android devices, then connect the mobile editors to encrypted storage. Keep file imports and OCR disabled until their content checks and parser review are complete.
+- Verify the mobile editors and native write controls against encrypted storage on Apple and Android devices. Keep file imports and OCR disabled until their content checks and parser review are complete.
 - Complete PM-01 and PM-02 across supported platforms, test encrypted record creation, editing, deletion and search, and obtain privacy and data-policy approval.

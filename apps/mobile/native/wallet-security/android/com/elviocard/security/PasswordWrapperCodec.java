@@ -36,7 +36,7 @@ public final class PasswordWrapperCodec {
         return obj.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static PasswordWrapper decode(byte[] wire, UUID vault, long epoch, UUID wrapper) {
+    static PasswordWrapper decode(byte[] wire, UUID vault, long epoch, UUID wrapper) {
         if (wire.length > 1024) throw new IllegalArgumentException("Oversized wrapper");
         try {
             JsonObject obj = RecordCodec.parse(wire);

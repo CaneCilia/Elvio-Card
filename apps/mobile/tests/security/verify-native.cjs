@@ -62,7 +62,20 @@ const cases = [
   ['deny', 'document', { category: 'Note' }, 'Security code: 321'],
   ['invalid', 'payment_reference', { ...payment, last4: '12345' }],
   ['invalid', 'payment_reference', { ...payment, last4: '１２３４' }],
-  ['invalid', 'payment_reference', { ...payment, cvv: '123' }],
+  ...['cvv', 'pin', 'otp', 'pan', 'unknown'].map(name => [
+    'invalid',
+    'payment_reference',
+    { ...payment, [name]: '123' },
+  ]),
+  ['invalid', 'payment_reference', { ...payment, expiry_month: 13 }],
+  ['invalid', 'payment_reference', { ...payment, expiry_year: 2200 }],
+  [
+    'deny',
+    'document',
+    { category: 'Note', notes: 'One-time password: 123456' },
+  ],
+  ['deny', 'document', { category: 'Note', notes: 'PIN: 1234' }],
+  ['deny', 'document', { category: 'Note', notes: 'CVV 123' }],
   ['invalid', 'payment_reference', payment, 'Demo', true],
 ];
 const policyCases = cases.map(
@@ -222,6 +235,8 @@ try {
       'VerifyDatabaseKey.java',
       'VerifyRecordPolicy.java',
       'VerifyNoteWriter.java',
+      'VerifyLocalRecords.java',
+      native + 'android/com/elviocard/security/LocalRecords.java',
       native + 'android/com/elviocard/security/NoteWriter.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
@@ -232,6 +247,11 @@ try {
       'VerifyWlt1.java',
     ]);
     run('java', ['-cp', dir + delimiter + jar, 'VerifyWlt1']);
+    run('java', [
+      '-cp',
+      dir + delimiter + jar,
+      'com.elviocard.security.VerifyLocalRecords',
+    ]);
     run('java', [
       '-cp',
       dir + delimiter + jar,

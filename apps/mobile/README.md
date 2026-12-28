@@ -16,11 +16,17 @@ The last command uses JDK 17 and the same Bouncy Castle and Gson artifacts as Gr
 
 On macOS, run `node tests/security/verify-native.cjs --swift` after installing the iOS pods. The runner compiles the same portable Argon2 C files as WalletArgon2.podspec. For a standalone test, set ARGON2_SOURCE to the root of a phc-winner-argon2 checkout at commit 62358ba2123abd17fccf2a108a301d4b52c01a7c.
 
-Both native APIs expect strictly decoded wrapper fields and a validated enrollment password. Keep derivation off the UI thread. The preview does not call these APIs. Temporary buffers are cleared where possible, but strings and library copies may remain in memory.
+Both native APIs expect strictly decoded wrapper fields and a validated enrollment password. Keep derivation off the UI thread. The sample dashboard and guide do not call these APIs. Temporary buffers are cleared where possible, but strings and library copies may remain in memory.
 
 The platform launch scripts are `npm run android` and `npm run ios` once native tooling is available. Metro reads the shared sample catalog. Backgrounding the app or losing focus on Android returns to welcome and discards sample password input. The Android Back button collapses open details before leaving the preview. No production signing configuration is included.
 
-The preview also returns to welcome after two minutes without a touch or text edit. Reopening a walkthrough or the sample dashboard starts with empty input fields. This timer only dismisses preview screens. The mobile app has no live vault session yet.
+The preview also returns to welcome after two minutes without a touch or text edit. Reopening a walkthrough or the sample dashboard starts with empty input fields. The same timer dismisses the local test vault and requests a native lock.
+
+### Local test vault
+
+In native Debug builds with the bridge registered, choose **Local test vault** and **Set up test vault**. Use a unique fictional passphrase of at least 15 characters. The debug vault persists locally without recovery. Use a disposable device. The guide and Expo preview remain separate.
+
+The four editors support title search, password checks before opening or changing saved records, and confirmed deletion. File imports, attachments and OCR stay disabled. The encrypted database uses the platform device key and a password-wrapped vault root. See [Phase 3 verification](../../Docs/development/Phase-3-Verification.md) before testing. Native device behavior and privacy review are pending.
 
 ### Device database keys
 
@@ -30,7 +36,7 @@ The JVM test uses a software provider and covers a different vault ID, a differe
 
 iOS adds a non-synchronizing, device-only Keychain item requiring a device passcode. Verify duplicate creation fails, locked access fails and a missing item never causes silent re-enrollment. Use disposable test devices for passcode changes.
 
-Neither component stores the vault root or enables quick unlock. Both still require integration with native mobile SQLCipher sessions and device tests.
+Neither component stores the vault root or enables quick unlock. Both are wired to the debug SQLCipher adapters and require device testing.
 
 ### Android screen capture check
 
