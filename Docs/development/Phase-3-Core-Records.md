@@ -52,6 +52,12 @@ The standalone React Native NoteEditor requires a nonblank title and body, match
 
 Editing either field or failing to save resets payment confirmation. Use a new VaultSession per unlock and a fresh editorKey for each opening. Calling session.lock() marks the session inactive immediately and unmounts the form. Clear any parent draft too. The session rejects concurrent saves and late success responses. It cannot undo a native write. The native writer must validate the handle at commit and invalidate it on lock. Only tests supply a writer today. The preview does not mount this component. Native storage integration and device checks remain pending.
 
+## Android encrypted note creation
+
+The Java NoteWriter creates a new object and revision on every save. Use it only for new fictional notes. Native code must supply an unlocked root and an app-private no-backup directory. The writer owns a copy of the root and clears that copy on close. A fresh opaque handle identifies each session. A lock during file I/O prevents the final rename. A crash may leave an encrypted .pending file.
+
+The JVM suite writes the mobile fixture to a temporary directory, reopens the ciphertext with the expected identifiers and checks rejected content, fresh IDs and stale handles. This is a standalone blob writer. SQLCipher indexing, recovery of interrupted writes, editing, React Native registration, device checks and the iOS writer are still pending. The preview continues to use samples.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.

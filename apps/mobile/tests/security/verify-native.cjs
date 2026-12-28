@@ -221,6 +221,8 @@ try {
       native + 'android/com/elviocard/security/DatabaseKeyStore.java',
       'VerifyDatabaseKey.java',
       'VerifyRecordPolicy.java',
+      'VerifyNoteWriter.java',
+      native + 'android/com/elviocard/security/NoteWriter.java',
       native + 'android/com/elviocard/security/PasswordWrappingKey.java',
       native + 'android/com/elviocard/security/PasswordWrapper.java',
       native + 'android/com/elviocard/security/RecoveryWrapper.java',
