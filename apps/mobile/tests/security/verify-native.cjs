@@ -86,6 +86,10 @@ const policyCases = cases.map(
     );
   },
 );
+policyCases.push(
+  'allow:' +
+    Buffer.from(JSON.stringify(require('./note.json'))).toString('base64url'),
+);
 const sample = [
   Buffer.from(load('argon2id').passphrase).toString('base64url'),
   kdf.salt,

@@ -46,6 +46,12 @@ The write checks reject plausible card numbers and labeled payment secrets in te
 
 The shared mobile runner supplies 22 synthetic cases to both native implementations. The host JVM passed all 22 cases, including allowed encrypted round trips, schema-valid records that are readable but blocked on write, and malformed payment references. Run `node tests/security/verify-native.cjs` from `apps/mobile` with the [documented dependencies](../../apps/mobile/README.md). Swift execution with `--swift`, Android device testing and mobile editor integration are pending. The phone UI remains a sample preview.
 
+## Mobile note editor
+
+The standalone React Native NoteEditor requires a nonblank title and body, matching Windows. It passes a plaintext V1 document string to the save callback. The title is trimmed and body whitespace is preserved. The editor test and native runner share an additional example in apps/mobile/tests/security/note.json.
+
+Editing either field or failing to save resets payment confirmation. Use a new VaultSession per unlock and a fresh editorKey for each opening. Calling session.lock() marks the session inactive immediately and unmounts the form. Clear any parent draft too. The session rejects concurrent saves and late success responses. It cannot undo a native write. The native writer must validate the handle at commit and invalidate it on lock. Only tests supply a writer today. The preview does not mount this component. Native storage integration and device checks remain pending.
+
 ## Remaining work
 
 - Exercise the WinUI search, confirmation reset and lock behavior interactively.
